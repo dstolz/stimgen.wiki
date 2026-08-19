@@ -1,5 +1,11 @@
 # Patch Internals
 
+> [!IMPORTANT]
+> **Pre-release feature.** Everything on this page lives on the
+> [`feat/patch-composable-stimuli`](https://github.com/dstolz/stimgen/tree/feat/patch-composable-stimuli)
+> branch — `+stimgen/@Patch/`, `+stimgen/@PatchEditor/`, and `+stimgen/+components/` do
+> not exist on `main` yet.
+
 Developer reference for `stimgen.Patch` (`+stimgen/@Patch/`), the component library
 (`+stimgen/+components/`), and how the graph plugs into the rest of the toolbox. User
 guide: [The Patch Editor](The-Patch-Editor).
@@ -108,8 +114,9 @@ Rules:
   `items`, `itemsData`, `order`) plus `default`, `modulatable`, `doc`. **`items` takes
   single braces** — `pdef` parses with `inputParser`, which does not unwrap a cell the
   way `struct()` does.
-- Update the component table in `documentation/stimgen_Patch.md` and
-  [The Patch Editor](The-Patch-Editor#components).
+- Update the component table in
+  [`documentation/stimgen_Patch.md`](https://github.com/dstolz/stimgen/blob/feat/patch-composable-stimuli/documentation/stimgen_Patch.md)
+  (feature branch) and [The Patch Editor](The-Patch-Editor#components).
 
 ## TORC nodes
 
@@ -137,9 +144,9 @@ reproducing an original quirk:
 
 - **`PulseTrain` runs the train to the end of the timebase**; `ClickTrain` tiles whole
   periods and silently drops a trailing partial pulse.
-- **`Oscillator` FM depth is the actual peak deviation in Hz.** `FMtone` multiplies by an
-  extra 2π relative to its own documented formula. Matching an old `FMtone` experiment in
-  a patch: set `Depth = 2π × ModulationDepth_old`.
+- **`Oscillator` FM depth is the actual peak deviation in Hz** — the same convention
+  current `FMtone` follows (its phase integral `−(D/Fm)·cos(2πFm·t)` produces the 2π on
+  differentiation), so the two agree; no conversion is needed.
 
 ## PatchEditor implementation notes
 

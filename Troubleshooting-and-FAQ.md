@@ -11,7 +11,9 @@ MATLAB caches class definitions. Run `clear classes` (or restart MATLAB) after e
 any classdef, then recreate your objects.
 
 **Which toolboxes do I need?**
-Signal Processing Toolbox always; Audio Toolbox only for speaker preview/playback.
+Signal Processing Toolbox always; Audio Toolbox only for calibrating through a Windows
+sound card (`WindowsSoundCardAdapter`). Speaker preview and `play` use core MATLAB
+`audioplayer`.
 
 ## Levels & units
 
@@ -34,8 +36,14 @@ Hardware playback needs a host protocol whose circuit exposes `BufferData_0/1`,
 back to speaker preview. See [Hardware Integration](Hardware-Integration).
 
 **After loading a bank, calibration seems gone**
-Correct — `.spl` loading does not reattach calibration. Re-attach it from
-**File ▸ Calibration**.
+Each item's own embedded calibration is restored, but a *player-level* calibration is
+cleared with the old bank. Re-attach it from **Calibration ▸ Load Calibration** — the
+status-bar calibration label (red/amber/green) confirms what state you are in.
+
+**Play sounds right but the level is wrong**
+Check the **Output** dropdown: a `Speakers` preview normalizes the signal to unit peak,
+so calibrated levels are *not* reproduced (the calibration label shows amber). Switch to
+`Calibrated HW` to audition true levels through the hardware.
 
 **A parameter edit was rejected / reverted**
 The edit produced an invalid stimulus (e.g. `LowPass` below `HighPass`, a click longer
@@ -51,7 +59,18 @@ rate — see [Calibrating Your Rig § Troubleshooting](Calibrating-Your-Rig#trou
 Offline, **File ▸ Load .esgc** still works for inspecting saved calibrations.
 
 **Design Filter is disabled**
-It requires tone calibration data — run **Calibrate Tones** first.
+It requires a frequency lookup table — run **Calibrate Tones** or **Calibrate Swept
+Sine** first. Either one can drive the equalizer; `"auto"` prefers the tone table.
+
+**A verification button (Test Tones / Test Clicks / Test Filter) is disabled**
+Each one requires the thing it verifies: a tone (or swept sine) table, a click table, or a
+designed filter. See
+[Calibrating Your Rig § The methods at a glance](Calibrating-Your-Rig#the-methods-at-a-glance).
+
+**Test Tones reports FAIL**
+A uniform bias points at the reference measurement or the Normative Value; scattered
+errors point at a frequency list too sparse for the response's structure. Details in
+[Calibrating Your Rig § Test tones](Calibrating-Your-Rig#8-test-tones).
 
 **Can I use a plain sound card?**
 Yes, via the programmatic workflow with `WindowsSoundCardAdapter` — the GUI menu path
@@ -59,6 +78,10 @@ currently requires a host protocol. See
 [Calibrating Your Rig § Programmatic workflow](Calibrating-Your-Rig#programmatic-workflow-scripting--sound-card).
 
 ## Patch Editor
+
+> [!NOTE]
+> The Patch Editor is pre-release — it lives on the `feat/patch-composable-stimuli`
+> branch, not yet on `main`.
 
 **Connecting two nodes was refused**
 The connection would create a cycle. Patches render each node once per update in
@@ -86,8 +109,10 @@ disable **Apply Window**.
 
 ## Logging & diagnostics
 
-stimgen writes a daily log under `fullfile(tempdir,'stimgen_error_logs')`, gated by the
-global `GVerbosity` (−1 log-only, 0 critical, 1 info, 2 debug, 3 verbose):
+stimgen forwards its log records to the host application's logger when one has installed
+a `stimgen.LogSink`; standalone, it writes a daily log under
+`fullfile(tempdir,'stimgen_error_logs')`. Both are gated by the global `GVerbosity`
+(−1 log-only, 0 critical, 1 info, 2 debug, 3 verbose, 4 trace):
 
 ```matlab
 global GVerbosity

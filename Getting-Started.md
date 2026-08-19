@@ -7,7 +7,9 @@ This page gets stimgen installed and verified. When you are done, continue with 
 
 - **MATLAB R2021a or newer**
 - **Signal Processing Toolbox** — required (calibration filter design and spectral analysis)
-- **Audio Toolbox** — only needed for sound-card playback/preview
+- **Audio Toolbox** — only needed to run a *calibration* through a Windows sound card
+  (`WindowsSoundCardAdapter`). Speaker preview and `play` use core MATLAB `audioplayer`
+  and need no toolbox.
 
 No hardware is required to use stimgen. All GUIs open in *offline mode* without it: you can
 build stimuli, preview them through the computer speakers, and inspect saved calibrations.
@@ -55,15 +57,20 @@ If you have speakers:
 t.play
 ```
 
-## The three main GUIs
+## The main GUIs
 
 | Command | Opens | Use it for |
 | --- | --- | --- |
 | `stimgen.StimPlayer` | [The StimPlayer GUI](The-StimPlayer-GUI) | Building and playing banks of stimuli |
-| `stimgen.PatchEditor` | [The Patch Editor](The-Patch-Editor) | Drawing composable stimuli as a signal graph |
 | `stimgen.calibration.CalibrationGui` | [Calibrating Your Rig](Calibrating-Your-Rig) | Measuring and saving speaker calibrations |
 
-All three open with no arguments and no hardware.
+Both open with no arguments and no hardware. The [Stimulus Inspector](The-Stimulus-Inspector)
+opens from inside the StimPlayer (**Tools ▸ Inspect Stimulus**, `Ctrl+I`).
+
+> [!NOTE]
+> A third GUI, the drag-and-drop [Patch Editor](The-Patch-Editor) for composable stimuli,
+> is a pre-release feature: it lives on the `feat/patch-composable-stimuli` branch and is
+> not yet on `main`.
 
 ## A note for scripting users
 
@@ -80,6 +87,7 @@ n.plot
 n.play
 ```
 
+> [!IMPORTANT]
 > **Units:** time-valued properties (`Duration`, `WindowDuration`, `ISI`, …) are stored in
 > **seconds** on the objects. The GUIs display and accept **milliseconds**. Keep this in
 > mind when switching between scripting and the GUIs.
@@ -90,7 +98,7 @@ n.play
   path, or you added `+stimgen` itself. Add the parent folder.
 - **Changes to a class file appear to have no effect** — MATLAB caches class definitions.
   Run `clear classes` (or restart MATLAB) after editing any stimgen source file.
-- **No sound from `play`** — `play` uses MATLAB's audio device support (Audio Toolbox);
-  check your default output device.
+- **No sound from `play`** — `play` uses MATLAB's built-in `audioplayer`; check your
+  default output device.
 
 More in [Troubleshooting and FAQ](Troubleshooting-and-FAQ).

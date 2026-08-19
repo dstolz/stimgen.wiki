@@ -15,9 +15,9 @@ In the GUIs, any vectorizable parameter renders as an expression text field — 
 This replaces the older `multiTone` class: one `Tone` object *is* a frequency × level
 grid.
 
-Variants work identically for every stimulus type — noise bands, click rates, sound-file
-indices, and [Patch](The-Patch-Editor) graph parameters (`Osc1_Frequency = [1000 2000]`)
-are all valid variant axes.
+Variants work identically for every stimulus type — noise bands, click rates, and
+sound-file indices are all valid variant axes (as are graph parameters like
+`Osc1_Frequency = [1000 2000]` on the pre-release [Patch](The-Patch-Editor) type).
 
 ## Combination modes
 
@@ -41,13 +41,18 @@ stimulus is repeatedly updated (e.g., on every trial during playback):
 | `ShuffleLeastUsed` | Random among the least-presented combinations — keeps counts balanced. |
 | `CustomSelector` | Delegates to a user-supplied selector class (`VariantSelectorClass` / `VariantSelectorConfig`). |
 
+A fourth control, **Reselect Variant Each Update** (`VariantReselectOnUpdate`, on by
+default), decides whether every `update_signal` advances the cycle or the current
+combination is held.
+
 In the StimPlayer's parameter editor these controls live in the **Variant** section, and
-the combination-stepping buttons near the signal plot let you preview each combination.
+the **`<` / `>` buttons in the bank panel** (or the left/right arrow keys) let you
+preview each combination — the `Combo: n / m` label between them shows where you are.
 
 ## Inspecting and driving variants from code
 
 ```matlab
-info = t.get_variant_info;      % table of combinations, current index, counts
+info = t.get_variant_info;      % NumCombinations, ActiveIndex, PropertyNames
 t.set_variant_index(5);         % jump to combination 5
 t.step_variant(1);              % advance by one (respecting the selection mode)
 t.selected_value("Frequency")   % the scalar value active in the current combination
@@ -66,8 +71,9 @@ rather than expression fields.
 ## Interaction with playback
 
 During playback each bank entry steps its own variant cycle: **Reps** in the
-[StimPlayer](The-StimPlayer-GUI) means repetitions *per presentable stimulus*, and the
-player logs which combination was presented on each trial. Shuffling across bank entries
+[StimPlayer](The-StimPlayer-GUI) is the number of presentations of that bank *entry*
+(the variants are stepped within them, not multiplied by them), and the player logs
+which combination was presented on each trial. Shuffling across bank entries
 (the player's **Order** control) is independent of shuffling *within* a stimulus (its
 `VariantSelectionMode`) — the two compose.
 

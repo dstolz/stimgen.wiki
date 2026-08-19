@@ -4,8 +4,11 @@ Catalog of the built-in stimulus classes. All of them share a common set of cont
 inherited from the base class (`stimgen.StimType`):
 
 - **Sound Level** (dB SPL, meaningful with a calibration attached), **Apply Calibration**
-- **Duration**, **Window Duration** and **Window Fcn** (onset/offset gating), **Apply Window**
-- **Fs** (sample rate) and the [Variant](Working-with-Variants) controls
+- **Duration**, **Window Duration** (onset/offset gating), **Apply Window**
+- The [Variant](Working-with-Variants) controls
+
+(The sample rate is not a per-stimulus control: it is set bank-wide in the StimPlayer's
+**Sample Rate** field, and adopted from the hardware when a host is attached.)
 
 Time-valued properties are stored in **seconds** on the objects and entered in
 **milliseconds** in the GUIs. Any property marked *vectorizable* below can be given a
@@ -22,11 +25,15 @@ vector to define [variants](Working-with-Variants).
 | [SweptSine](#sweptsine) | Logarithmic or linear chirp |
 | [TORC](#torc) | Ripple stimulus for STRF estimation |
 | [SoundFile](#soundfile) | Playback of a catalog of recorded sound files |
-| [Patch](#patch) | A stimulus you compose as a signal graph |
+| [Patch](#patch) 🚧 | A stimulus you compose as a signal graph (pre-release) |
 
-Every class except `Patch` is a *fixed recipe*. When you need a combination of features —
-a modulator driving a carrier, a pulse train gating a tone, sources mixed together — reach
-for [Patch](The-Patch-Editor) instead of looking for yet another class.
+Each class is a *fixed recipe*. For combinations of features — a modulator driving a
+carrier, a pulse train gating a tone, sources mixed together — the upcoming
+[Patch](The-Patch-Editor) type composes them as a signal graph.
+
+> [!NOTE]
+> **Patch** is a pre-release feature on the `feat/patch-composable-stimuli` branch; it is
+> not in the type dropdown on `main` yet.
 
 ---
 
@@ -36,7 +43,7 @@ Pure sine tone at `Frequency` for `Duration` seconds.
 
 | Property | Vectorizable | Meaning |
 | --- | --- | --- |
-| `Frequency` | yes | Hz, 100–40000 |
+| `Frequency` | yes | Hz — any positive finite value; the GUI slider spans 100–40000 |
 | `OnsetPhase` | yes | degrees |
 | `WindowMethod` | no | how the gate window is specified — see below |
 
@@ -94,7 +101,7 @@ a sinusoid.
 | `AMRate` | yes | Hz — sets the modulation period `1/AMRate` |
 | `Z` | yes | −1…1 envelope shape: negative = ramps up (attack), positive = damps down (decay) |
 | `AMDepth` | yes | 0–1, used with the Viemeister correction |
-| `AddOnOffperiods` | no | start/end the envelope near a zero crossing |
+| `AddOnOffperiods` | no | start/end the envelope near a zero crossing (not saved in `.spl` banks) |
 | `EnvelopeOnly`, `ApplyViemeisterCorrection` | no | as in AMnoise |
 
 ![Two stacked waveforms of 500 ms of attack-modulated noise at 20 Hz. Top, Z = -1: each 50 ms segment swells gradually from silence and then cuts off abruptly. Bottom, Z = +1: each segment starts abruptly at full amplitude and decays gradually to silence. The two are time-reversals of each other](images/stim_AttackModNoise_waveform.png)
@@ -109,17 +116,16 @@ integration).
 | Property | Vectorizable | Meaning |
 | --- | --- | --- |
 | `CarrierFrequency` | yes | Hz, center frequency |
-| `ModulationFrequency` | yes | Hz; `0` collapses to a pure tone |
-| `ModulationDepth` | yes | Hz, peak frequency deviation |
+| `ModulationFrequency` | yes | Hz; `0` collapses to a pure tone (so does `ModulationDepth = 0`) |
+| `ModulationDepth` | yes | Hz — the realized **peak frequency deviation** |
 | `OnsetPhase` | yes | **radians** (unlike Tone/AMnoise, which use degrees) |
 
 An FM tone sweeps a band, so it is calibrated like broadband material (equalization
 filter) rather than looked up at a single frequency.
 
-> Note: `FMtone`'s realized deviation is 2π× the entered `ModulationDepth` (a historical
-> behavior kept for compatibility). The `Patch` FM building block deviates by exactly the
-> depth you enter — see [Patch Internals](Patch-Internals#numerical-differences) if you
-> are matching an older experiment.
+> [!NOTE]
+> The phase integral is `−(D/Fm)·cos(2πFm·t)`: differentiating already produces the 2π,
+> so the realized peak deviation **is** `ModulationDepth` in Hz — no hidden scale factor.
 
 ![Waveform of a 500 ms FM tone: a dense sine at constant amplitude, too fast to resolve individual cycles, with brief onset and offset ramps](images/stim_FMtone_waveform.png)
 
@@ -170,11 +176,12 @@ field (STRF) can be recovered by reverse correlation from a single stimulus–re
 pair. Implements Klein, Depireux, Simon & Shamma (2000), *J Comput Neurosci* 9:85–111.
 
 Key parameters: `LowFrequency` and `Bandwidth` (the tonotopic axis),
-`ComponentsPerOctave`, ripple `RippleDensity` / rate range (or explicit lists),
+`ComponentsPerOctave`, `RippleDensity`, and the ripple rates — `ComponentMode` selects
+between a `LowestRate`/`HighestRate` **range** and **explicit** lists — plus
 `ModulationDepth`, `NumPeriods`, and `Seed`. After each render the realized ripple set is
 available (`RippleRates`, `RippleDensities`, `RipplePhases`, …), and
-`dynamic_spectrum(binRate)` rebuilds the dynamic spectrum `S(t,x)` at analysis
-resolution for the reverse correlation.
+`dynamic_spectrum(nTime)` (the argument is a time-bin count) rebuilds the dynamic
+spectrum `S(t,x)` at analysis resolution for the reverse correlation.
 
 ```matlab
 t = stimgen.TORC;                                 % 250 ms, 5 oct from 125 Hz
@@ -192,8 +199,9 @@ The spectrogram above is a diagnostic view. For analysis use `dynamic_spectrum(b
 rather than an estimate of it.
 
 Windowing is disabled by default — an onset/offset gate breaks the exact periodicity the
-method relies on. A TORC is also available as a *patch component* so it can be gated,
-mixed, or modulated against other sources — see [Patch Internals](Patch-Internals#torc-nodes).
+method relies on. (On the pre-release Patch branch, a TORC is also available as a *patch
+component* so it can be gated, mixed, or modulated against other sources — see
+[Patch Internals](Patch-Internals#torc-nodes).)
 
 ## SoundFile
 
@@ -209,6 +217,10 @@ complex spectra can be calibrated through the measured equalization filter.
 Full guide: [Working with Sound Files](Working-with-Sound-Files).
 
 ## Patch
+
+> [!IMPORTANT]
+> Pre-release: `stimgen.Patch` lives on the `feat/patch-composable-stimuli` branch and is
+> not yet on `main`.
 
 A stimulus whose signal chain is a **graph you build** from reusable components
 (oscillators, noise sources, pulse trains, mixers, file sources, TORCs…), where a

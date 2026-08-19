@@ -30,7 +30,9 @@ participate). The table is cached and invalidated by a **signature hash** over t
 values and modes — `refresh_variant_cache_if_needed_` recomputes only when the signature
 changes, so repeated updates during playback don't rebuild the table per trial.
 
-`get_variant_info` exposes the table, the active index, and per-row presentation counts.
+`get_variant_info` exposes `NumCombinations`, `ActiveIndex`, and `PropertyNames`; the
+per-combination presentation counts stay in the private `variantUseCount_` (used by
+`ShuffleLeastUsed`) and are not part of the public surface.
 
 ## The update cycle
 

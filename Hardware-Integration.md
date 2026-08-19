@@ -15,7 +15,9 @@ Consumed by `StimPlayer` and `CalibrationGui`. The contract:
 | `setMode(mode)` | Device mode, e.g. `"Preview"` |
 | `findParameter(name)` | Resolve a named circuit parameter for read/write |
 | `connectionState` | Current connectivity |
+| `hasProtocol` / `protocolName` | Whether a protocol is loaded, and what to call it in status text |
 | `calibrationAdapter()` | Build and return a working `HwAdapter` for a calibration-capable device |
+| `sampleRate()` *(optional override)* | The hardware rate; when it reports one, the StimPlayer adopts it for the **whole bank** on hardware preview or Run |
 
 ```matlab
 sp  = stimgen.StimPlayer(host);                                        % hardware playback
@@ -27,11 +29,15 @@ the host and hold no runtime or protocol state of their own.
 
 ## Seam 2: `stimgen.calibration.HwAdapter`
 
-Consumed **only** by `calibration.Engine`. Two methods:
+Consumed by `calibration.Engine`, and by the `StimPlayer`'s hardware preview as its
+fallback route when the playback parameters below are absent. Two abstract methods, plus
+one concrete:
 
 ```matlab
 fs = adapter.sample_rate();          % Hz, must be nonzero
 rec = adapter.play_and_record(sig);  % play sig, return the synchronized recording
+rec = adapter.record(nSamples);      % concrete: silent acquisition (plays zeros) —
+                                     % how the reference and background are recorded
 ```
 
 `WindowsSoundCardAdapter` is the one built-in implementation. **Supporting a new device
@@ -52,6 +58,11 @@ x_Trigger_0    x_Trigger_1      playback trigger pulses
 These match the stimgen RPvds circuit template (`StimGenCircuit.rcx`) that a TDT-based
 host's hardware circuit must expose. The player ping-pongs between buffer 0 and buffer 1
 on successive trials: write waveform → set size → toggle the matching trigger.
+
+A hardware **preview** (Play / Play All with `Output = Calibrated HW`) prefers this same
+contract, pinned to slot 0, so it exercises the exact route a Run uses; it falls back to
+`host.calibrationAdapter()` only when the playback parameters are absent. A circuit
+typically exposes one contract or the other.
 
 ## Calibration adapter requirements
 
@@ -87,4 +98,4 @@ integration bugs degrade to preview mode rather than hard failures.
 - `.eprot` — host protocol files; loaded only through `HardwareHost.loadProtocol`.
 - `StimGen.prot` / `StimGen.ecfg` — assets from earlier tooling generations; they
   deserialize into host-specific objects and are not used by current stimgen save/load
-  paths (`.esgc` / `.spl` / `.spatch`).
+  paths (`.esgc` / `.spl`).

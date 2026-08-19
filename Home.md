@@ -2,9 +2,9 @@
 
 **stimgen** is a MATLAB toolbox (R2021a+) for auditory stimulus generation, playback, and
 speaker/microphone calibration. It builds precisely parameterized acoustic stimuli — tones,
-noise, AM/FM sounds, click trains, swept sines, ripple stimuli, sound-file catalogs, and
-freely composed signal graphs — manages banks of them for playback, and converts requested
-dB SPL levels into hardware voltages via a measured calibration.
+noise, AM/FM sounds, click trains, swept sines, ripple stimuli, and sound-file catalogs
+(with freely composed signal graphs on the way 🚧) — manages banks of them for playback,
+and converts requested dB SPL levels into hardware voltages via a measured calibration.
 
 stimgen runs standalone, with no dependency on any host application. Host applications
 integrate through two abstract interfaces (`stimgen.HardwareHost` and
@@ -34,9 +34,9 @@ complete walkthrough from an empty MATLAB session to a saved, playable stimulus 
 | [Working with Variants](Working-with-Variants) | Turning one stimulus into a frequency × level grid |
 | [The StimPlayer GUI](The-StimPlayer-GUI) | The stimulus-bank editor and player |
 | [The Stimulus Inspector](The-Stimulus-Inspector) | Waveform, spectrum, spectrogram, and distortion analysis |
-| [The Patch Editor](The-Patch-Editor) | Drag-and-drop editor for composable stimuli |
+| [The Patch Editor](The-Patch-Editor) 🚧 | Drag-and-drop editor for composable stimuli (pre-release branch) |
 | [Working with Sound Files](Working-with-Sound-Files) | Playing vocalizations, phonemes, and other recordings |
-| [Calibrating Your Rig](Calibrating-Your-Rig) | Step-by-step speaker/microphone calibration |
+| [Calibrating Your Rig](Calibrating-Your-Rig) | Step-by-step speaker/microphone calibration: reference, background, tones, clicks, swept sine, equalizer, and the tests that verify them |
 | [File Formats](File-Formats) | What `.esgc`, `.spl`, `.spatch`, and `.eprot` files are |
 | [Troubleshooting and FAQ](Troubleshooting-and-FAQ) | Common problems and their fixes |
 
@@ -54,8 +54,8 @@ abstract seams that keep the package standalone.
 | [The StimType Contract](The-StimType-Contract) | Base-class lifecycle, `propMeta`, GUI generation, display units |
 | [Adding a New Stimulus Type](Adding-a-New-Stimulus-Type) | Recipe for a new stimulus class |
 | [The Variant System](The-Variant-System) | Combination modes, selection modes, and the cache |
-| [Patch Internals](Patch-Internals) | The signal graph, property flattening, and writing components |
-| [Calibration Internals](Calibration-Internals) | `Engine`, `StimCalibration`, LUTs, and the swept-sine method |
+| [Patch Internals](Patch-Internals) 🚧 | The signal graph, property flattening, and writing components (pre-release branch) |
+| [Calibration Internals](Calibration-Internals) | `Engine`, `StimCalibration`, the measurement chain behind every method, and the LUT schema |
 | [Hardware Integration](Hardware-Integration) | `HardwareHost`, `HwAdapter`, and the RPvds circuit contract |
 | [Serialization and Conventions](Serialization-and-Conventions) | Persistence, error identifiers, logging, and pitfalls |
 

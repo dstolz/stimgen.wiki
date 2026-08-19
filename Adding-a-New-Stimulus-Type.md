@@ -9,9 +9,9 @@ player-side changes**. This page is the recipe; the contract it applies is
 
 Add a **loose `.m` file** in `+stimgen/` (e.g. `+stimgen/Pulse.m`), *not* an `@Pulse/`
 class folder. `stimgen.StimType.list()` discovers classes by globbing `*.m` in
-`+stimgen/` (class folders are admitted only via a `meta.class` StimType test — that is
-how `@Patch` is found while `@StimPlayer` is not). Names containing `Calib` are filtered
-out of GUI lists.
+`+stimgen/` and subtracting a hard-coded blacklist — class folders are never scanned, so
+an `@Pulse/` folder would silently not appear in the dropdown. Names containing `Calib`
+are filtered out of GUI lists.
 
 ## 2. Skeleton
 
@@ -24,14 +24,20 @@ classdef Pulse < stimgen.StimType
     end
 
     properties (Constant)
-        CalibrationType = "click";     % which LUT apply_calibration uses
-        Normalization   = "absmax";    % "absmax" or "rms"
+        IsMultiObj      = false;       % ALL THREE constants are abstract in the base —
+        CalibrationType = "click";     % omit one and the subclass stays abstract and
+        Normalization   = "absmax";    % un-instantiable. "absmax" or "rms" in practice.
     end
 
     methods
-        function obj = Pulse()
-            % constructor MUST be callable with no arguments (GUIs instantiate blind)
-            obj.create_listeners;
+        function obj = Pulse(varargin)
+            % MUST be callable with no arguments (GUIs instantiate blind).
+            % Defaults first, caller's pairs last, so a caller's value wins;
+            % the superclass constructor attaches the property listeners.
+            obj = obj@stimgen.StimType( ...
+                'DisplayName', 'Pulse', ...
+                'UserProperties', ["Rate","PulseWidth","SoundLevel","Duration"], ...
+                varargin{:});
         end
 
         function update_signal(obj)
@@ -52,7 +58,9 @@ classdef Pulse < stimgen.StimType
             obj.apply_calibration;                    %   normalize -> calibrate -> gate
             obj.apply_gate;
         end
+    end
 
+    methods (Access = protected)
         function m = propMeta(obj)
             m.Rate = struct('label','Pulse Rate (Hz)', 'limits',[0.1 1000], ...
                 'group','Waveform', 'order',10, ...
@@ -113,8 +121,9 @@ If the generated panel looks wrong, fix the class metadata — resist patching
 
 - **Reading data instead of synthesizing** → study `SoundFile` (catalog pattern, derived
   `Duration` behind a listener guard, per-instance calibration/normalization overrides).
-- **A stimulus that is a graph of parts** → that's [`Patch`](Patch-Internals); consider a
-  new *component* instead of a new StimType.
+- **A stimulus that is a graph of parts** → that's [`Patch`](Patch-Internals)
+  (pre-release, on the `feat/patch-composable-stimuli` branch); there, consider a new
+  *component* instead of a new StimType.
 - **Reinterpreting an inherited property** (like `Tone.WindowMethod` re-scoping
   `WindowDuration`) → per-mode `propMeta` override + `on_gui_changed` +
   `effective_window_duration_` seam

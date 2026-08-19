@@ -6,7 +6,28 @@ is no reliable way to know what level a stimulus will be in dB SPL. The result o
 calibration session is an **`.esgc` file**; once attached to your stimuli, requested
 levels are delivered accurately.
 
-![CalibrationGui in offline mode: controls disabled on the left, empty plots on the right, "No adapter attached" status](images/CalibrationGui.png)
+![CalibrationGui in offline mode](images/CalibrationGui.png)
+
+*The window before any hardware is attached: the Microphone, Calibration, Verification &
+Equalization, Display, and Notes sections on the left with every measurement button
+disabled, the always-visible Response/Spectrum plots on the right over the six
+measurement tabs (Tones, Clicks, Swept Sine, Filter Test, Background Noise, Conduction
+Delay), and the status line reading "No adapter attached."*
+
+Every method below shares the same chain: an excitation is played at **Excitation
+Voltage**, the microphone record is acquired, a level in volts is measured from it, and
+that level becomes dB SPL through the microphone sensitivity established by the reference
+step —
+
+```
+spl_db  = 20*log10(measured_rms / MicSensitivity) + ReferenceLevel
+voltage = ExcitationVoltage * 10^((NormativeValue - spl_db)/20)
+```
+
+— where `voltage` is the entry stored in the lookup table: the volts that produce
+**Normative Value** dB SPL at that frequency or duration. Playback then scales away from
+that anchor by `10^((level - NormativeValue)/20)`. What differs between methods is only
+the excitation and how the level is measured from the record.
 
 ## What you need
 
@@ -27,7 +48,33 @@ levels are delivered accurately.
 
 ---
 
+## The methods at a glance
+
+| Step | Button | Plays | Measures | Writes |
+| --- | --- | --- | --- | --- |
+| Reference | **Measure Reference** | nothing (calibrator is the source) | level at the reference frequency | `MicSensitivity` |
+| Background | **Measure Background** | nothing | noise floor, bands, tonal components | `background` |
+| Conduction delay | **Measure Conduction Delay** *(also measured automatically per acquisition)* | a click | speaker-to-mic + converter latency | `ConductionDelay` (not saved) |
+| Discrete tones | **Calibrate Tones** | gated tone-burst trains | level per frequency | `tone` |
+| Clicks | **Calibrate Clicks** | single clicks | peak level per duration | `click` |
+| Swept sine | **Calibrate Swept Sine** | log-sine chirp | full transfer function | `swept_sine` |
+| Equalizer | **Design Filter** | nothing (design only) | — | `filter`, `filterGrpDelay`, `filterSource`, `filterDesign` |
+| Tone LUT check | **Test Tones** | tone bursts at LUT voltages | level error vs. requested | `toneTest` |
+| Click LUT check | **Test Clicks** | clicks at LUT voltages | level error vs. requested | `clickTest` |
+| Filter check | **Test Filter** | chirp, raw and filtered | residual ripple | `filterTest` |
+
+Only the reference and one transfer measurement (tones *or* swept sine) are required. The
+rest are optional, and all of them accumulate into the same `.esgc` — a later sweep never
+discards an earlier one.
+
+---
+
 ## GUI walkthrough (recommended)
+
+> [!NOTE]
+> This walkthrough is the GUI's own guide: the window's **Help** menu and the two help
+> toolbar buttons (the question mark and the book) open this page — there is no separate
+> in-app quick start.
 
 ### 1. Open the GUI
 
@@ -43,52 +90,257 @@ you the next step.
 **File ▸ Initialize Runtime From Protocol…** and select your `.eprot` file. The GUI
 connects the hardware interface and attaches a calibration adapter automatically. On
 success the status bar reads *"Adapter attached. Ready for live calibration."* and the
-buttons enable.
+buttons enable. (**File ▸ Recent Protocols** re-runs this with a remembered path, and
+**Attach Adapter** / **Disconnect Runtime/Adapter** manage the connection separately when
+you need to.)
 
 If the buttons stay disabled, the protocol doesn't meet the hardware requirements — see
 [Troubleshooting](#troubleshooting) below.
 
-### 3. Set parameters
+### 3. Check the signal path
+
+The **Options** menu holds three settings windows. Every setting in them is pushed to
+the engine the moment it is entered — nothing waits for an OK button — and each window
+is remembered per rig except where noted.
+
+**Options ▸ Hardware and Analysis Settings…** shows what the adapter reports and how the
+acquired signal is treated:
+
+| Field | Meaning |
+| --- | --- |
+| Sample Rate | Reported by the adapter (read-only); sets what frequencies and click durations are resolvable |
+| Max Output Voltage (V) | Full-scale output of the rig. Verification skips any point that would need more than this rather than playing a clipped tone |
+| AC Couple Acquired Signal | Zero-phase 20 Hz high-pass on every acquired record. Off by default so an existing rig's numbers do not change underneath it; turn it on when the input stage carries DC offset or baseline drift |
+| ADC Gain / DAC Attenuation (dB) | **Recorded, not applied**: the sweep is measured *through* the chain, so its gain is already inside every table entry. These fields only document the chain in the saved file |
+| Analysis Window / FFT Length | How a level is read off a record spectrally. `Auto` picks the pre-existing behavior (flat-top for level measurements, Hann for noise floors), so changing nothing changes nothing. A change re-analyses the last record on screen so you see its effect, and applies from the next measurement |
+
+> [!IMPORTANT]
+> AC coupling and the spectral-analysis options are *acquisition* settings, not display
+> ones: they change the numbers that go into the table. Decide before you sweep, not
+> after — nothing already in a lookup table is recomputed.
+
+**Options ▸ Excitation Settings…** holds the drive: **Excitation Voltage (V)** (the
+amplitude every sweep is played at, 1 V by default) and **Tone Rise/Fall Time (ms)** (the
+cos² ramp on each edge of a calibration tone burst, 5 ms by default).
+
+**Options ▸ Conduction Delay Settings…** configures the click probe: **Largest Delay to
+Search (ms)** (50 by default), **Clicks in Probe Train**, and **Ambient Temperature
+(°F)** — the temperature only converts a measured time of flight into an equivalent air
+path for the readout; it never touches a level.
+
+### 4. Set parameters
 
 | Field | Meaning | Typical value |
 | --- | --- | --- |
 | Reference Level | SPL your calibrator produces | 94 dB |
 | Reference Frequency | Frequency your calibrator uses | 1000 Hz |
 | Mic Sensitivity | Measured automatically in the next step | leave as-is |
-| Normative Level | Target SPL the system is calibrated to reach | 80 dB |
-| Excitation Voltage | Amplitude used during calibration sweeps | 1 V |
+| Normative Value | Target SPL the lookup tables are anchored to | 80 dB |
 
-### 4. Measure reference
+### 5. Measure reference
 
-Place the calibrator on the microphone, turn it on, and click **Measure Reference**. The
-software plays the reference tone, records the mic, and computes microphone sensitivity
-(V/Pa). Then **remove the calibrator** and position the microphone at your experimental
-measurement point.
+Place the calibrator on the microphone, turn it on, and click **Measure Reference**.
 
-### 5. Calibrate tones
+> [!NOTE]
+> **Nothing is played.** The tone comes from the calibrator, not the rig — that is the
+> whole point of the step, since a known acoustic level at the microphone is what turns
+> recorded volts into pascals.
+
+The engine records the microphone for one second, reads the level at
+**Reference Frequency**, and computes sensitivity in V/Pa.
+
+A record with no tone at that frequency (SNR below 20 dB) fails with
+`stimgen:calibration:Engine:noReferenceTone` rather than storing a sensitivity derived
+from noise — check that the calibrator is on, seated, and set to the frequency and level
+in the fields above. Watch the harmonic markers on the spectrum: the entire dB scale rests
+on this one number, and a distorted or drifting reference tone is the cheapest failure to
+catch.
+
+> [!WARNING]
+> Then **remove the calibrator** and position the microphone at your experimental
+> measurement point. Every measurement from here on assumes the microphone hears the
+> speaker, not the calibrator.
+
+### 6. Measure background
+
+Click **Measure Background** with everything running as it will during an experiment (fans,
+amplifiers, water pumps). Nothing is played; the engine records silence — by default three
+2-second records — and characterizes what the room and rig contribute on their own.
+
+This is the floor every other measurement sits on. A tone calibration point only means what
+it says while the tone is well above it, and a behavioural threshold cannot be lower than
+it. Recording it explicitly turns "the SNR looked fine" into a number saved with the
+calibration and comparable across days. Results appear on the **Background Noise tab**:
+overall level in dB SPL and dBA, third-octave bands, prominent tonal components with
+mains detection, and whether the room held steady across records.
+
+> [!TIP]
+> Run the reference first — without it, the levels are volts dressed as pascals.
+
+**Measure Conduction Delay** (under the background button) is the standalone latency
+probe: a click is played and the delay of its response measured, giving the speaker-to-mic
+propagation plus converter round-trip as one bulk delay. The result — delay, equivalent
+air path at the configured temperature, and whether the click response was trustworthy —
+appears in a dialog and on the **Conduction Delay tab**. You rarely *need* to run it: a
+tone sweep measures its own delay on every acquisition (next step), and the footer readout
+under the controls fills in live as each one lands. Red footer text means that record's
+probe was untrustworthy and the sweep fell back to whole-record cross-correlation.
+
+### 7. Calibrate tones
 
 Click **Calibrate Tones**. The dialog asks for a frequency vector (e.g.
-`logspace(2, 4, 50)`; blank = default 50-point log sweep to Nyquist) and a repeat count
-(1 by default; 3–5 in noisy environments). A transfer curve appears when the sweep
-completes.
+`logspace(2, 4, 50)`; blank = the default 50-point log sweep from 100 Hz to 51.2 kHz,
+truncated at Nyquist) and a repeat count (1 by default; 3–5 in noisy environments).
 
-### 6. Optional extras
+The whole sweep is pregenerated as **trains of gated tone bursts** — 100 ms bursts with
+cos² ramps (5 ms per edge by default; **Options ▸ Excitation Settings…**), separated by
+50 ms of silence, in trains of at most 2 seconds — and each train is played with a single
+hardware transaction per repeat. A probe click rides at the head of every acquisition and
+measures that record's conduction delay, because acquisition latency is only guaranteed
+*within* a record. Each burst is then cut out at its known position, shifted by that
+delay, and its steady-state middle (ramps excluded) is measured spectrally. Because
+bursts are separated in time rather than in frequency, the analysis holds for any
+frequency list — adjacent points may sit closer together than their spectral lobes are
+wide.
 
-- **Calibrate Clicks** — sweep across click durations (needed for `ClickTrain` stimuli;
-  durations entered in **ms**).
-- **Calibrate Swept Sine** — fast broadband transfer-function measurement using a
-  log-sine chirp (low crest factor, one-shot full-spectrum coverage).
-- **Design Filter** — designs the equalization FIR from the tone data. Required for
-  `Filtered`-mode calibration of [sound files](Working-with-Sound-Files) and broadband
-  patches; requires tone calibration first.
+Alongside the level, each point records SNR, noise floor, THD with second and third
+harmonics, across-repeat repeatability, and clipping headroom.
 
-All methods can be combined in the same `.esgc` file; the GUI overlays the available
-curves.
+**Iterative Level Refinement** (the checkbox on the Calibrate Tones row) closes the loop
+after a sweep: the finished table is *tested at its own points* — each played at the
+drive voltage the table asks for — and every reliable point's stored voltage is corrected
+by the level error it measured, for up to a set number of passes or until every point
+lands within a target accuracy (the sweep dialog gains those two fields, default 3 passes
+and 1 dB). The committed table is always one a test just verified; a correction is never
+applied after the final pass, and an interrupted refinement restores the unrefined table.
+If it does not converge, the alert says so and the unreliable points are left uncorrected
+— raise the averages or loosen the target. The same checkbox applies to click sweeps.
 
-### 7. Save
+### 8. Test tones
+
+Click **Test Tones**. This is the step that tells you whether the calibration works: the
+software asks the table what voltage each test frequency needs for a requested dB SPL,
+plays a tone at exactly that voltage, measures it, and reports the difference. It is the
+same lookup a `Tone` stimulus goes through in an experiment, and the same burst
+segmentation the sweep used.
+
+By default it tests the **geometric midpoints between LUT frequencies** — the frequencies
+the calibration never measured, where interpolation is doing all the work — at three levels
+(Normative Value −20, −10, and 0 dB), which also exercises the assumption that level scales
+as 20·log10 of drive voltage. Points needing more than **Max Output Voltage** are skipped
+and reported rather than played into clipping.
+
+The status line reports PASS/FAIL, the worst error and where it happened, and the mean
+bias, against a 3 dB tolerance. A uniform bias points at the reference measurement or the
+Normative Value; scattered errors point at a tone sweep too sparse for the response's
+structure — recalibrate with a finer frequency list. The result is stored as `toneTest`, so
+the saved file records that its table was verified.
+
+### 9. Calibrate and test clicks
+
+Needed for `ClickTrain` stimuli, whose level depends on click duration rather than
+frequency. **Calibrate Clicks** collects a duration vector (in **ms**) and a repeat count;
+blank gives the default 10-point octave series from 10 µs to 5.12 ms. Any duration shorter
+than one sample at the current rate is skipped and listed in the log.
+
+A click's level is measured as the **peak** of the record, converted to an RMS equivalent
+(÷√2) so it lands on the same dB scale as the tone table. Clicks are broadband and brief,
+so there is no burst schedule and no conduction delay to resolve.
+
+**Test Clicks** verifies that table the same way **Test Tones** verifies the tone table:
+drive voltages come from the LUT, default durations are the geometric midpoints between LUT
+durations, and several levels are tested. The result is stored as `clickTest`.
+
+### 10. Calibrate swept sine
+
+**Calibrate Swept Sine** measures the whole transfer function in one shot with a log-sine
+chirp (naturally pink spectrum, ~4 dB crest factor against 11–14 dB for filtered
+MLS/noise, 10–100× faster than stepped tones). The dialog collects chirp duration (in ms,
+1 s default) and a repeat count (4 by default).
+
+The excitation sweeps a sixth of an octave past both ends of the band it reports, so no
+reported point is read off the chirp's roll-off, and trailing silence is appended so the
+decay is still being recorded after the sweep ends. The excitation/response pair is
+deconvolved into an impulse response, from which the engine derives not only the frequency
+response — sampled onto the same SPL/voltage table shape as the tone sweep — but phase and
+group delay with the minimum-phase/excess split, reflection arrival times and levels,
+reverberation time per octave band, clarity and definition, and time-gated harmonic
+distortion.
+
+**Tone Lookup From Swept Sine** (the checkbox under the sweep buttons) redirects tone
+lookups to that table. Both tables are on the same SPL/voltage scale, so either can answer
+a tone lookup; nothing is deleted, and unchecking it restores the direct tone table
+instantly. After switching, re-run **Test Tones** — the table serving tone lookups has
+changed, and it is the one that now has to be right.
+
+### 11. Design and test the equalizer
+
+**Design Filter** fits an arbitrary-magnitude FIR equalizer to a frequency table — the tone
+table by default, falling back to swept sine, or either one explicitly. It is required for
+`Filtered`-mode calibration of [sound files](Working-with-Sound-Files) and broadband
+patches. The dialog collects filter length, design method, interpolation, smoothing,
+correction limit and band; the design opens in `fvtool`, and the options used are saved
+alongside the taps so a stored filter records how it was made.
+
+Design the filter *after* the table it comes from has passed its test: a filter fitted to a
+table whose levels are wrong inherits that error.
+
+**Test Filter** then measures the equalizer empirically. It plays the same chirp twice —
+once raw, once through the filter — and deconvolves **both** against the raw chirp, so the
+first curve is the speaker and the second is the filter+speaker chain. A working filter
+collapses the ripple of that second curve toward the design residual instead of tracking
+the speaker's raw response. The verdict is peak-to-peak ripple against a 6 dB tolerance,
+stored as `filterTest`; both curves are drawn on the **Filter Test tab**.
+
+Two aids for running the filter *in hardware* (an RPvds FIR component, for instance):
+
+- **Copy Filter Coefficients** puts the FIR taps on the system clipboard, one per line at
+  full precision, ready for RPvds or a spreadsheet. It works offline on a loaded `.esgc`
+  — no hardware needed. The status line names the sample rate the taps were designed for,
+  because an FIR realizes its designed magnitude only at that rate.
+- The **Unity-Gain Noise Level** readout answers "how loud is 1 V RMS white noise through
+  this filter at unity gain" — the anchor for setting a hardware chain's level.
+
+> [!WARNING]
+> The unity-gain level and the filter's scale factor are **the same correction stated two
+> ways**. Anchor the hardware chain to the scale factor *or* to the unity-gain level —
+> never both, or the correction is applied twice.
+
+### 12. Reading the plots
+
+The **Response** and **Spectrum** plots (top right) always show the record being acquired
+right now — watching a run means watching them. Everything else lives on the six tabs
+below: **Tones**, **Clicks**, and **Swept Sine** each keep their own lookup table with
+per-point diagnostics underneath, **Filter Test**, **Background Noise**, and **Conduction
+Delay** keep those measurements. Nothing overwrites anything — switching tabs redraws
+nothing, and every panel stays as its measurement left it. (The diagnostic panels under a
+table are computed when the sweep commits, so they fill in at the end of a run.)
+
+Three toolbar toggles change how the panels draw: a **previous-measurement ghost** (grey
+overlay — the cheapest way to see run-to-run drift), the **drive-voltage axis** on the
+tables (with the output ceiling, so an unreachable point is visible as such), and a
+**log/linear frequency axis**. The View menu mirrors them and adds weighting overlays, a
+spectrum-unit choice, and **Full-Resolution Waveforms** for when you are zoomed in far
+enough to want every sample instead of the envelope.
+
+### 13. Save
+
+First, write down what the tables cannot say for themselves — speaker, microphone,
+placement — in the **Notes** box at the bottom of the controls column. Notes travel in
+the `.esgc`, are restored with it, and survive **Reset Calibration**; they belong to the
+calibration, not to the rig.
 
 **File ▸ Save .esgc**. Use a name that identifies the rig and date, e.g.
 `Rig3_earphone_2026-08-10.esgc`.
+
+Every measurement above lives in that one file, including the verification runs, the
+background capture, and the settings it was measured through — so a saved calibration
+carries the evidence for its own accuracy, not just its lookup tables.
+
+Two ways to take the session out of the window: **File ▸ Print Calibration Summary**
+(also `Engine.describe` at the prompt) prints a plain-text account — settings, coverage,
+verification verdicts, notes — that pastes into a notebook entry, and **File ▸ Save
+Screenshot… / Copy Window to Clipboard** capture the entire window, controls included.
 
 ---
 
@@ -110,8 +362,9 @@ tone.update_signal;                 % waveform now scaled to the calibrated volt
 ```
 
 Different stimulus types use the calibration data differently — tones look up their
-frequency, clicks their duration, broadband stimuli the filter/swept-sine data. That is
-automatic; you just attach the calibration.
+frequency, clicks their duration, broadband stimuli the filter and the tone anchor. That is
+automatic; you just attach the calibration. Which table serves which stimulus is listed in
+[Calibration Internals](Calibration-Internals#calibration-coupling).
 
 ---
 
@@ -129,22 +382,70 @@ adapter = stimgen.calibration.WindowsSoundCardAdapter( ...
 % 2. Engine:
 eng = stimgen.calibration.Engine(adapter);
 eng.set_configuration(ReferenceLevel=94, ReferenceFrequency=1000, ...
-    NormativeValue=80, ExcitationVoltage=1, ShowLivePlots=true);
+    NormativeValue=80, ExcitationVoltage=1, MaxOutputVoltage=10, ...
+    AcCoupleResponse=false, ShowLivePlots=true);
+% Also settable: ToneRampDuration (s/edge), AmbientTemperature (degC),
+% SpectralWindow/SpectralFftLength, AdcGain/DacAttenuation (recorded only), Notes.
 
-% 3. Reference (calibrator on the mic):
-eng.calibrate_reference();          % updates MicSensitivity; remove calibrator after
+% 3. Reference (calibrator on the mic) and background (calibrator removed):
+eng.calibrate_reference();          % records only; updates MicSensitivity
+bg = eng.measure_background(2, 3);  % 3 records of 2 s -> CalibrationData.background
 
-% 4. Measurements:
-eng.calibrate_tones();                            % default 50-point log sweep
-eng.calibrate_tones(logspace(log10(500), log10(20000), 40), 3);  % custom, 3 averages
-eng.calibrate_clicks([0.05 0.1 0.2 0.5 1]./1000, 3);             % durations in seconds
-eng.calibrate_swept_sine(1, [], 4);               % 1 s chirp, 4 averages
-eng.design_filter();                              % equalization FIR (needs tone data)
+% 4. Transfer measurements — any subset, in any order:
+eng.calibrate_tones();                              % default 50-point log sweep
+eng.calibrate_tones(logspace(log10(500), log10(20000), 40), 3, ...
+    BurstDuration=0.1, GapDuration=0.05, MaxSequenceDuration=2);
+eng.calibrate_clicks([0.05 0.1 0.2 0.5 1]./1000, 3);  % durations in SECONDS
+eng.calibrate_swept_sine(1, [], 4, 0.5);              % 1 s chirp, 4 averages, 0.5 s tail
 
-% 5. Save / use:
+% 5. Verify what you measured, and optionally refine the tables in place:
+rt = eng.test_tones();                              % -> CalibrationData.toneTest
+rc = eng.test_clicks();                             % -> CalibrationData.clickTest
+fprintf('tones %s: worst %.1f dB\n', string(rt.passed), rt.max_abs_error_db);
+r = eng.refine_tones(MaxIterations=3, ToleranceDb=1);  % test-correct-retest loop
+fprintf('refined: %.2f -> %.2f dB\n', r.initial_max_abs_error_db, r.final_max_abs_error_db);
+% eng.refine_clicks does the same for the click table.
+
+% 6. Optional: serve tone lookups from the swept sine table instead, then re-verify:
+eng.set_configuration(ToneLutSource="swept_sine");
+eng.test_tones();
+
+% 7. Optional equalizer, and its own verification:
+eng.design_filter("auto", NumCoefficients=257, SmoothingOctaves=1/6, ...
+    MaxCorrectionDb=20, FrequencyRange=[500 32000]);
+rf = eng.test_filter();
+fprintf('ripple %.1f -> %.1f dB\n', rf.unfiltered.ripple_db, rf.filtered.ripple_db);
+
+% 8. Save / use:
+eng.set_configuration(Notes="Rig 3, ER-2 earphone, mic at tube tip");
 eng.save('Rig3_earphone_2026-08-10.esgc');
 V = eng.compute_adjusted_voltage("tone", 4000, 70);   % volts for 4 kHz @ 70 dB SPL
+eng.describe                                          % plain-text session summary
+
+% Diagnostics, any time an adapter is attached:
+d = eng.measure_conduction_delay();  % standalone latency probe; d.valid says trust it
 ```
+
+Engine parameters are `SetAccess = protected` — `set_configuration(Name=value)` is the only
+way to change them, and it runs their validators. Sweeps are atomic: a failure or a
+`cancel()` aborts the run and leaves the previous table in place rather than committing
+half of a new one.
+
+### Defaults for every method
+
+| Method | Key defaults |
+| --- | --- |
+| `calibrate_reference` | 1 s record; fails below 20 dB SNR at `ReferenceFrequency` |
+| `measure_background` | 2 s × 3 records; third-octave bands; peaks ≥ 6 dB prominence, at most 8; steady within 3 dB |
+| `measure_conduction_delay` | 100 µs click, 1 click, 50 ms search bound |
+| `calibrate_tones` | 50 log points 100 Hz→51.2 kHz (truncated at Nyquist); 100 ms bursts, 50 ms gaps, ≤ 2 s trains, 1 repeat |
+| `calibrate_clicks` | 10-point octave series 10 µs→5.12 ms, 1 repeat |
+| `calibrate_swept_sine` | 1 s log-sine chirp, 50 points 100 Hz→min(0.95·Nyquist, 20 kHz), 4 repeats, 0.5 s tail |
+| `design_filter` | source `"auto"`; length from LUT size; frequency sampling; pchip on a log frequency / dB axis; no smoothing; unlimited correction |
+| `test_tones` | LUT midpoints (≤ 15) × `NormativeValue` − [20 10 0] dB; 2 repeats; pass ≤ 3 dB; points below 10 dB SNR excluded |
+| `test_clicks` | LUT duration midpoints × the same three levels; 2 repeats; pass ≤ 3 dB |
+| `test_filter` | 1 s chirp, 2 repeats, 50 points; pass ≤ 6 dB residual ripple |
+| `refine_tones` / `refine_clicks` | 3 passes max; 1 dB target; 2 repeats; ≤ 12 dB correction per pass; points under 10 dB SNR left uncorrected |
 
 ---
 
@@ -155,14 +456,32 @@ V = eng.compute_adjusted_voltage("tone", 4000, 70);   % volts for 4 kHz @ 70 dB 
   rate; see [Hardware Integration](Hardware-Integration#calibration-adapter-requirements)
   for the exact contract. Offline you can still **File ▸ Load .esgc** to inspect a saved
   calibration.
-- **Clipping warnings during sweeps** — reduce Excitation Voltage.
+- **`noReferenceTone` on Measure Reference** — this step records only. The tone must come
+  from a calibrator on the microphone, not from the speaker. Check that it is switched on,
+  seated, and set to the reference frequency and level in the fields.
+- **Clipping warnings during sweeps** — reduce Excitation Voltage. Check `Max Output
+  Voltage` matches the rig: verification uses it to decide what it may not play.
+- **Test Tones fails with a uniform bias** — suspect the reference measurement or the
+  Normative Value, not the sweep.
+- **Test Tones fails with scattered errors** — the frequency list is too sparse for the
+  response's structure. Recalibrate with more points, or switch to swept sine and re-test.
+- **"Refinement Did Not Converge"** — the table keeps the last verified corrections;
+  points flagged unreliable stay uncorrected. Raise the repeat count, loosen the target
+  accuracy, or fix the SNR problem (background noise, mic placement) first.
+- **"the probe click could not measure the conduction delay"** — the sweep fell back to
+  whole-record cross-correlation for that acquisition. If the rig's round-trip latency
+  exceeds the gap (50 ms by default), raise `GapDuration`.
 - **Noisy/irreproducible measurements** — raise the repeat count, lengthen the swept-sine
-  chirp (2 s), and check mic placement.
+  chirp (2 s), check mic placement, and run **Measure Background** to see what you are
+  competing with.
 - **THD > 3 % during swept sine** — lower excitation voltage, or raise the start
   frequency if the driver distorts at low frequencies.
+- **Low-frequency levels look inflated or drift between runs** — turn on **AC Couple
+  Acquired Signal** and re-sweep; DC offset and baseline drift both add to a measured RMS.
 - **`Filtered` calibration errors on sound files** — the `.esgc` has no designed filter;
   run **Design Filter** or use `Direct` mode.
 
 More background: the repo docs cover the
-[swept-sine method in depth](https://github.com/dstolz/stimgen/blob/main/documentation/stimgen_SweptSineCalibration.md)
+[swept-sine method in depth](https://github.com/dstolz/stimgen/blob/main/documentation/stimgen_SweptSineCalibration.md),
+the [full calibration reference](https://github.com/dstolz/stimgen/blob/main/documentation/stimgen_calibration.md),
 and the [engine internals](Calibration-Internals).

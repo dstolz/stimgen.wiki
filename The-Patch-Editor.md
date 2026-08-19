@@ -1,5 +1,12 @@
 # The Patch Editor
 
+> [!IMPORTANT]
+> **Pre-release feature.** `stimgen.Patch` and `stimgen.PatchEditor` live on the
+> [`feat/patch-composable-stimuli`](https://github.com/dstolz/stimgen/tree/feat/patch-composable-stimuli)
+> branch and are **not yet on `main`** — on a default install, **Patch** does not appear
+> in the StimPlayer's type dropdown. This page documents the feature as it stands on that
+> branch.
+
 A **Patch** (`stimgen.Patch`) is a stimulus whose signal chain is a graph you build,
 rather than a recipe fixed by its class. It holds **component nodes** (oscillators, noise
 sources, pulse trains, mixers, …) and **connections**, where a connection routes one

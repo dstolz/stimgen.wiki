@@ -4,13 +4,15 @@
 derives from. It owns the shared properties (`SoundLevel`, `Duration`, windowing, `Fs`),
 waveform storage (`Signal`), the [variant system](The-Variant-System), calibration
 integration, serialization, plotting/preview, and GUI generation. A subclass supplies a
-waveform (`update_signal`) and two class constants:
+waveform (`update_signal`) and **three** abstract class constants:
 
+- `IsMultiObj` — whether the class manages child stimulus objects (like `SoundFile`'s
+  catalog). Omitting it leaves the subclass abstract and un-instantiable.
 - `CalibrationType` — `"tone"` | `"click"` | `"filter"` | `"swept_sine"`; selects which
   calibration LUT `apply_calibration` interpolates and which property supplies the key
   (see [Calibration Internals](Calibration-Internals#calibration-coupling)).
-- `Normalization` — `"absmax"` | `"rms"`; how the raw waveform is scaled before
-  calibration.
+- `Normalization` — `"absmax"` | `"max"` | `"min"` | `"rms"`; how the raw waveform is
+  scaled before calibration (in practice, classes use `"absmax"` or `"rms"`).
 
 ## Signal update lifecycle
 
@@ -37,8 +39,9 @@ The pipeline order is fixed, package-wide:
 raw waveform → apply_normalization → apply_calibration → apply_gate
 ```
 
-**Calibration must precede gating**: `apply_calibration` renormalizes the waveform before
-scaling it to the LUT voltage, which would undo an earlier onset/offset ramp.
+> [!IMPORTANT]
+> **Calibration must precede gating**: `apply_calibration` renormalizes the waveform
+> before scaling it to the LUT voltage, which would undo an earlier onset/offset ramp.
 
 The base class listens to `SetObservable` property changes and regenerates the signal on
 every assignment (`onPropertyChanged`). Two consequences:
@@ -80,9 +83,10 @@ A `button` entry is an *action*, not a property: its field name is only a widget
 
 ## Display units
 
-Time-valued properties (`Duration`, `WindowDuration`, `ClickDuration`, `OnsetDelay`,
-`ISI`) are stored in **seconds** and used that way in all signal math and serialization;
-GUIs display and accept **milliseconds** via `'scale', 1000`.
+Time-valued properties (`Duration`, `WindowDuration`, `ClickDuration`, `OnsetDelay`)
+are stored in **seconds** and used that way in all signal math and serialization; GUIs
+display and accept **milliseconds** via `'scale', 1000`. (`ISI` follows the same
+seconds/ms convention, but it lives on the player, converted at its own edit field.)
 
 Rules that follow:
 
