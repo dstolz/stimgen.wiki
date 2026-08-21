@@ -20,7 +20,7 @@ that level becomes dB SPL through the microphone sensitivity established by the 
 step —
 
 ```
-spl_db  = 20*log10(measured_rms / MicSensitivity) + ReferenceLevel
+spl_db  = 20*log10( (measured_rms / MicSensitivity) / 20e-6 )
 voltage = ExcitationVoltage * 10^((NormativeValue - spl_db)/20)
 ```
 
@@ -28,6 +28,30 @@ voltage = ExcitationVoltage * 10^((NormativeValue - spl_db)/20)
 **Normative Value** dB SPL at that frequency or duration. Playback then scales away from
 that anchor by `10^((level - NormativeValue)/20)`. What differs between methods is only
 the excitation and how the level is measured from the record.
+
+### Where `ReferenceLevel` enters — and where it must not
+
+`ReferenceLevel` describes the **calibrator**, not the level scale. It is read in exactly
+one place — the reference step — to turn the recorded volts into a sensitivity:
+
+```
+pressure       = 20e-6 * 10^(ReferenceLevel/20)     % Pa the calibrator produces
+MicSensitivity = recorded_volts / pressure          % V/Pa
+```
+
+Every level afterwards is read through the formula above, which knows only the 20 µPa
+reference. So a 94 dB calibrator and a 114 dB one give *different* sensitivities for the
+same microphone — which is the point — and *identical* levels from it afterwards, which is
+also the point.
+
+> [!WARNING]
+> **Fixed in `.esgc` schema version 2.** Earlier versions added `ReferenceLevel` to the
+> level formula as well, counting the calibrator twice. The error is exactly
+> `ReferenceLevel − 94` dB: nothing at the default 94 dB setting, and **20 dB on a 114 dB
+> calibrator** — in the direction that makes the rig play *quieter* than requested.
+>
+> `Engine.load` warns when it opens a version 1 file whose `ReferenceLevel` is not 94, and
+> those calibrations should be re-measured. **Files taken at 94 dB are unaffected.**
 
 ## What you need
 
@@ -186,6 +210,19 @@ tone sweep measures its own delay on every acquisition (next step), and the foot
 under the controls fills in live as each one lands. Red footer text means that record's
 probe was untrustworthy and the sweep fell back to whole-record cross-correlation.
 
+The **Conduction Delay tab** draws the correlation the delay was chosen from, together
+with a **detection threshold** — the largest peak of the correlation at *negative* lags,
+measured just before the excitation played and therefore noise by definition. The measured
+delay is the **first causal sample that rises above that line**: the direct arrival's
+onset, not the correlation's maximum, which speaker ringing or a reflection can pull later
+than the arrival and so overstate the delay (and the distance read from it). The probe
+response in volts is drawn on the right-hand axis over the same lag axis, so the arrival
+the correlation points at is visible as a waveform rather than inferred.
+
+A single narrow correlation spike is a delay worth trusting; a broad hump, or a second
+comparable peak, means a room, a resonance or an aliased click train, and the reading
+should be repeated before it is used.
+
 ### 7. Calibrate tones
 
 Click **Calibrate Tones**. The dialog asks for a frequency vector (e.g.
@@ -342,6 +379,20 @@ Two ways to take the session out of the window: **File ▸ Print Calibration Sum
 verification verdicts, notes — that pastes into a notebook entry, and **File ▸ Save
 Screenshot… / Copy Window to Clipboard** capture the entire window, controls included.
 
+
+### 14. Spot-check a real stimulus
+
+A calibration verifies its own table points; it cannot tell you whether the stimulus about
+to run in the session comes out right. [`stimgen.SpotCheck`](Spot-Checking-a-Stimulus)
+plays one stimulus through this same adapter, records it, and reports how far the measured
+level is from the requested one — along with what the rig did to the waveform.
+
+```matlab
+sc = stimgen.SpotCheck(eng, Stimulus=myTone);   % press Run
+```
+
+Worth doing after any calibration, and again before a session that matters.
+
 ---
 
 ## Using the calibration
@@ -438,6 +489,7 @@ half of a new one.
 | `calibrate_reference` | 1 s record; fails below 20 dB SNR at `ReferenceFrequency` |
 | `measure_background` | 2 s × 3 records; third-octave bands; peaks ≥ 6 dB prominence, at most 8; steady within 3 dB |
 | `measure_conduction_delay` | 100 µs click, 1 click, 50 ms search bound |
+| `play_and_capture` | 0.05 s pre/post silence, 1 repeat; signal taken as volts, `ExcitationVoltage` **not** applied |
 | `calibrate_tones` | 50 log points 100 Hz→51.2 kHz (truncated at Nyquist); 100 ms bursts, 50 ms gaps, ≤ 2 s trains, 1 repeat |
 | `calibrate_clicks` | 10-point octave series 10 µs→5.12 ms, 1 repeat |
 | `calibrate_swept_sine` | 1 s log-sine chirp, 50 points 100 Hz→min(0.95·Nyquist, 20 kHz), 4 repeats, 0.5 s tail |

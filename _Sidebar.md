@@ -10,6 +10,7 @@
 - [Working with Variants](Working-with-Variants)
 - [The StimPlayer GUI](The-StimPlayer-GUI)
 - [The Stimulus Inspector](The-Stimulus-Inspector)
+- [Spot-Checking a Stimulus](Spot-Checking-a-Stimulus)
 - [The Patch Editor](The-Patch-Editor) 🚧
 - [Working with Sound Files](Working-with-Sound-Files)
 - [Calibrating Your Rig](Calibrating-Your-Rig)

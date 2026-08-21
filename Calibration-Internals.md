@@ -26,12 +26,12 @@ Configuration properties are `SetAccess = protected`: writable only through
 | Property | Default | Role |
 | --- | --- | --- |
 | `MicSensitivity` | 1 | V/Pa; the scale everything else is read on. Written by `calibrate_reference`. |
-| `ReferenceLevel` / `ReferenceFrequency` | 94 dB / 1000 Hz | What the acoustic calibrator produces. |
+| `ReferenceLevel` / `ReferenceFrequency` | 94 dB / 1000 Hz | What the acoustic calibrator produces. `ReferenceLevel` is read **only** by `calibrate_reference`; it is not an offset in the dB SPL scale — see [The dB SPL scale](#the-db-spl-scale). |
 | `NormativeValue` | 80 dB SPL | The level every LUT voltage is the answer to. |
 | `ExcitationVoltage` | 1 V | Drive amplitude for every sweep. |
 | `MaxOutputVoltage` | 10 V | Rig full scale. Bounds headroom/clipping verdicts, and the verification runs refuse to play a point that would need more. |
 | `AcCoupleResponse` / `AcCoupleFrequency` | false / 20 Hz | Zero-phase second-order Butterworth high-pass on every acquired record. Off by default so an existing rig's numbers do not shift underneath it. |
-| `ToneLutSource` | `"tone"` | Which table answers tone lookups. |
+| `ToneLutSource` | `"tone"` | Which table answers tone lookups. A redirect in force is announced in red the first time a lookup resolves through it, and again after any change of source. |
 | `ToneRampDuration` | 0.005 s | Cos² ramp **per edge** of a calibration tone burst (doubled into the window, clamped to half the burst). |
 | `AmbientTemperature` | 20 °C | Only converts a time of flight to an air path (delay readouts, reflection distances) via the dependent `SpeedOfSound`; never touches a level. The GUI shows it in °F, the Engine and file keep °C. |
 | `SpectralWindow` / `SpectralFftLength` | `"auto"` / 0 | How levels are read off records spectrally. The FFT length is a **floor** — it can zero-pad, never truncate. |
@@ -77,6 +77,74 @@ mode divides by √2 first so a click lands on the same scale as a tone.
 `spectral_rms(x, freq, fs, options)` is the level metric wherever a single frequency is
 involved: a windowed periodogram (flat top under the `"auto"` spectral options), taking
 the peak within ±1/8 octave of the nearest bin to `freq`. Used by the reference step, the
+
+### The dB SPL scale
+
+`compute_spl_voltage_` is the one definition of the *voltage* model. The **level** model
+underneath it is `Engine.volts_to_spl`, and it is the single definition of dB SPL in the
+whole package:
+
+```matlab
+spl = stimgen.calibration.Engine.volts_to_spl(vrms, micSensitivity);
+%   = 20*log10( (vrms/micSensitivity) / Engine.ReferencePressurePa )
+spl = eng.spl_from_volts(vrms);                % the instance wrapper
+pa  = stimgen.calibration.Engine.spl_to_pressure(spl);   % the inverse half
+```
+
+`ReferencePressurePa` is `20e-6`, and it is the **only** reference in the expression.
+`compute_spl_voltage_`, `analyze_background_`, `LiveMonitor.convert_spectrum_` and
+`SpotCheck` all route through it.
+
+> [!IMPORTANT]
+> **`ReferenceLevel` describes the calibrator, not the scale.** It is read in exactly one
+> place — `calibrate_reference` — where `spl_to_pressure` turns it into the pressure the
+> calibrator produces, and thence into `MicSensitivity = recorded_volts / pressure`.
+>
+> So a 94 dB calibrator and a 114 dB one give *different* sensitivities for the same
+> microphone — which is the point — and *identical* levels from it afterwards, which is
+> also the point.
+
+The expression previously existed as **eight copies**, one of which added `ReferenceLevel`
+on top of the 20 µPa reference and so counted the calibrator twice. The error is exactly
+`ReferenceLevel − 94` dB: nothing at the default 94 dB setting, and 20 dB on a 114 dB
+calibrator, in the direction that makes the rig play *quieter* than requested.
+**`.esgc` schema version 2 marks the fix** — see [File format](#file-format).
+
+### Capturing an arbitrary waveform
+
+`play_and_capture(signal, Name=Value)` is the general-purpose acquisition behind every
+measurement of a waveform the Engine did not synthesize itself. Where `calibrate_tones`
+owns its excitation and reduces the record to one number per burst, this owns neither: it
+plays what it is given and returns the record aligned to it, leaving the analysis to the
+caller. That is what lets [`SpotCheck`](Spot-Checking-a-Stimulus) hand the result to
+`StimInspector` rather than to a lookup table.
+
+`signal` is taken as **volts, already at the amplitude that should reach the converter**.
+`ExcitationVoltage` is deliberately *not* applied: a calibrated stimulus already carries
+the drive voltage its own `SoundLevel` asks for, and scaling it again would measure a level
+nobody requested.
+
+| Option | Default | Role |
+| --- | --- | --- |
+| `PreDelay` | 0.05 s | Leading silence — and the span the returned noise floor is measured over |
+| `PostDelay` | 0.05 s | Trailing silence — **and the largest conduction delay the alignment can find** |
+| `Repeats` | 1 | Acquisitions to average, each aligned on its own delay first |
+| `Stage` | `"spot_check"` | `LiveUpdate` stage name |
+
+The returned struct carries `fs`, `excitation`, `response` (cut back to the stimulus's own
+span), `records`, the whole `record`, `delay_s` / `delay_sd_s` / `delay_at_bound`,
+`align_quality`, `noise`, `headroom`, `dc_removed_v`, `ac_coupled_hz`, and the settings it
+ran under.
+
+> [!NOTE]
+> **It aligns on the correlation peak, not on `align_response_`'s first arrival.** The
+> first-crossing rule exists because `measure_conduction_delay` turns a delay into a
+> *distance*, where following the strongest return would measure a reflection. Nothing here
+> becomes a distance; the job is superimposing two waveforms, and the peak is the
+> definition of the shift that does that best. For a periodic stimulus the peak is
+> ambiguous to within one period, which `align_quality` reports and which is harmless —
+> every level and spectrum is computed over the whole span. See
+> [Spot-Checking a Stimulus](Spot-Checking-a-Stimulus#why-alignment-uses-the-correlation-peak).
 tone sweep, and the tone test alike; `spectral_options()` returns the active
 `SpectralOptions`.
 
@@ -103,6 +171,15 @@ autocorrelation is a single sharp peak. Returns `[info, diagnostics]`: `info` ca
 reading, so changing the temperature later does not restate an old measurement;
 `diagnostics` carries the correlation curve the delay was chosen from. A failed
 measurement is stored as invalid and warned about, never silently zero.
+
+`align_response_` reads the delay as the correlation's **first arrival**, not its largest
+peak: the correlation at negative lags — measured just before the excitation played, so
+noise by definition — sets a detection threshold with its largest peak, and the chosen lag
+is the first *causal* sample that rises above it. Picking the maximum instead would follow
+the strongest return, which speaker ringing or a room reflection can place after the direct
+arrival, overstating the delay and the distance derived from it. `diagnostics` carries that
+threshold as `corr_threshold`, on the same normalized scale as `corr`, so the panel can
+draw the line the arrival had to clear.
 
 **`calibrate_tones`** — the sweep is pregenerated by `build_tone_sequence_` as trains of
 gated bursts (`stimgen.Tone`, `ApplyCalibration=false`, `ToneRampDuration` cos² ramps
@@ -223,6 +300,22 @@ nothing is ever deleted.
 scales stimuli through it and `test_tones` verifies through it; a second copy of the rule
 would let the test check a table nothing plays through.
 
+**A redirect in force announces itself, in red.** It substitutes one measured table for
+another underneath every tone — and every `"filter"` lookup anchored to tones — with
+nothing in the stimulus, the bank, or the recording to say so, which makes the log the only
+place it can be seen. The notice comes from `resolve_tone_lut_` for the same reason the
+rule lives there: it has to cover playback, refinement and testing alike, and a copy per
+caller is a copy that goes stale.
+
+It is **latched**, so a table consulted once per variant does not shout once per variant —
+loud once at verbosity 0, then debug-level. `set.ToneLutSource` re-arms it, so toggling the
+source announces itself again. `AbortSet` means assigning the value already in force never
+reaches the setter, so restoring a `.esgc` or re-running `set_configuration` with the same
+options is not a change and does not re-arm.
+
+With `ToneLutSource = "swept_sine"` but no swept-sine data, the fallback to the tone LUT is
+reported at verbosity 2 instead — it is a non-event, not a substitution.
+
 ### Live updates
 
 `emit_live_(stage, phase, ...)` broadcasts one `LiveUpdate` per measurement, gated by
@@ -339,3 +432,29 @@ measurement — `AmbientTemperature`, `ToneRampDuration`, `SpectralWindow`/
 `SpectralFftLength`, `AdcGain`/`DacAttenuation`, and `Notes` — each read back behind an
 `isfield` guard, so older files load at the defaults. `.esgc` files are gitignored — they
 are local calibration output.
+
+### Schema version
+
+`Engine.save` stamps `version = 2`. `Engine.load` errors on a file with **no** version
+field at all (`stimgen:calibration:Engine:missingVersion`), and warns — loudly, in red —
+when it opens a **version 1** file whose `ReferenceLevel` is not 94 dB:
+
+> Calibration "…" was saved on the old level scale, which added the *L* dB calibrator level
+> on top of the 20 µPa reference. Every level in it is …
+
+Version 1 and 2 **agree exactly at the default 94 dB calibrator**, which is why that is the
+one setting the warning stays silent for. Anything else is off by `ReferenceLevel − 94` dB
+and should be re-measured.
+
+It is **reported rather than corrected**. The correction is only arithmetic — the tone,
+click and swept-sine voltages scale by `10^((ReferenceLevel−94)/20)` and their `spl_db`
+shift by `−(ReferenceLevel−94)` — but a rig whose levels were visibly wrong may already
+have been compensated somewhere else, and silently moving measurement data underneath a
+user who cannot see it happen is worse than telling them plainly.
+
+`Engine.restore(s)` applies the same check to a struct rather than a file. It exists
+because the measurement properties are `SetAccess = protected`, so callers outside the
+class — notably `StimCalibration.loadobj`, rebuilding a calibration out of a `.spl` bank or
+a serialized `StimType` — cannot assign them directly. It is the supported entry point,
+accepts either field naming (`ExcitationVoltage` or `ExcitationSignalVoltage`), and leaves
+missing fields at their current values so a partial struct from an older file is safe.

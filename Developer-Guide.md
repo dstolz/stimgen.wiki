@@ -18,7 +18,7 @@ remain the deep-dive source of truth.
 
 ## Architecture at a glance
 
-Three subsystems plus two abstract seams:
+Three subsystems plus two abstract seams, plus one tool that spans them:
 
 ```
                  ┌─────────────────────────────────────────────┐
@@ -47,6 +47,13 @@ Three subsystems plus two abstract seams:
                  └───────────────┬─────────────────────────────┘
                                  │ calibration.HwAdapter (abstract seam #2)
                           host hardware / WindowsSoundCardAdapter
+
+                 ┌─────────────────────────────────────────────┐
+                 │            Spot check (spans all)           │
+                 │  SpotCheck (@SpotCheck/)                    │
+                 │   Engine.play_and_capture ──► CapturedSignal│
+                 │                           ──► StimInspector │
+                 └─────────────────────────────────────────────┘
 ```
 
 - **Stimulus generation** — `stimgen.StimType` owns level/duration/gating/Fs, the
@@ -62,6 +69,15 @@ Three subsystems plus two abstract seams:
 - **Calibration** — `calibration.Engine` does all measurement math and owns `.esgc` I/O;
   `StimCalibration` is a GUI-state wrapper that gives `StimType` stable property names.
   See [Calibration Internals](Calibration-Internals).
+- **Spot check** — `stimgen.SpotCheck` (in `@SpotCheck/`) spans all three: it plays a
+  stimulus through `Engine.play_and_capture`, wraps the microphone record in a
+  `stimgen.CapturedSignal` (a `StimType` that *carries* samples instead of synthesizing
+  them), and hands it to `StimInspector` for characterization. It reimplements no
+  analysis; only the two plots that compare the *pair* of waveforms live in its own
+  window. `Engine.play_and_capture` and `Engine.spl_from_volts` were added for it and are
+  generally useful — the first is the arbitrary-waveform acquisition, the second is the one
+  public volts-to-dB-SPL conversion. See
+  [Spot-Checking a Stimulus](Spot-Checking-a-Stimulus).
 
 ### The two abstract seams — do not break these
 
@@ -104,6 +120,32 @@ These are the package-wide rules; each links to the page with the details.
 8. **Serialization persists only `UserProperties`** (plus the core base set) — a property
    missing from that list silently fails to survive save/load.
    ([Serialization and Conventions](Serialization-and-Conventions))
+9. **The dB SPL scale is defined in exactly one place.** `Engine.volts_to_spl` (static) and
+   the `spl_from_volts` instance wrapper are the only conversion from measured volts to a
+   level: `20*log10((v/MicSensitivity)/Engine.ReferencePressurePa)`. `compute_spl_voltage_`,
+   `analyze_background_` and `LiveMonitor.convert_spectrum_` all route through it. **Do not
+   write the expression again anywhere** — it used to exist as eight copies, one of which
+   added the calibrator's `ReferenceLevel` on top of the 20 µPa reference and so counted
+   the calibrator twice. `ReferenceLevel` is a property of the *calibrator* and is read only
+   by `calibrate_reference`. ([Calibration Internals](Calibration-Internals#the-db-spl-scale))
+10. **A vector property in `UserProperties` is a variant axis.**
+    `get_variant_source_values_` scans `UserProperties` and treats anything with
+    `numel > 1` as a combination axis — so a property holding *bulk data*
+    (`CapturedSignal.Waveform`, a whole recording) must be left out of it, or a million
+    samples become a million combinations. The cost is that such a property does not
+    survive `toStruct`/`fromStruct` or a `.spl` bank. Overriding
+    `is_non_vectorizable_property_` instead does **not** work: that path *errors* on a
+    non-scalar value rather than passing it through. ([Variant System](The-Variant-System))
+11. **Reading a variant value without advancing it.** `selected_value` *reselects* when
+    called outside a variant cycle — it advances the selection order and bumps the use
+    count, because generating the next stimulus is what it is for. Code that only wants to
+    **report** what the last generated waveform was made from must use
+    `StimType.active_variant_values`, which returns the active combination and touches no
+    selection state. Asking with `selected_value` changes the answer.
+12. **A `StimType` subclass that must not be offered as a stimulus goes in a class
+    folder**, rather than onto `StimType.list()`'s exclusion list — that is why
+    `stimgen.CapturedSignal` lives in `@CapturedSignal/` despite being one short file.
+    Self-excluding by construction beats a name someone has to remember to add.
 
 ## Documentation expectations
 

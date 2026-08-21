@@ -63,8 +63,10 @@ t.play
 | --- | --- | --- |
 | `stimgen.StimPlayer` | [The StimPlayer GUI](The-StimPlayer-GUI) | Building and playing banks of stimuli |
 | `stimgen.calibration.CalibrationGui` | [Calibrating Your Rig](Calibrating-Your-Rig) | Measuring and saving speaker calibrations |
+| `stimgen.SpotCheck` | [Spot-Checking a Stimulus](Spot-Checking-a-Stimulus) | Playing one stimulus through the rig and measuring what came back |
 
-Both open with no arguments and no hardware. The [Stimulus Inspector](The-Stimulus-Inspector)
+All three open with no arguments and no hardware — offline, `SpotCheck` can still load and
+inspect a stimulus; only its **Run** is unavailable. The [Stimulus Inspector](The-Stimulus-Inspector)
 opens from inside the StimPlayer (**Tools ▸ Inspect Stimulus**, `Ctrl+I`).
 
 > [!NOTE]

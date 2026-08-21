@@ -28,6 +28,14 @@ type `200`; in code write `obj.Duration = 0.2`.
 **Typing `50 100 200` into a field fails**
 Fields are MATLAB expressions — a vector needs brackets: `[50 100 200]` (or `50:50:200`).
 
+**Everything on this rig plays about 20 dB too quietly, and the calibration looks fine**
+Check the calibrator level the calibration was measured with. `.esgc` files written before
+schema version 2 added `ReferenceLevel` on top of the 20 µPa reference, counting the
+calibrator twice — the error is exactly `ReferenceLevel − 94` dB, so a 114 dB calibrator
+gives 20 dB. `Engine.load` warns when it opens such a file. Re-run the reference and the
+sweeps. Calibrations taken at the default 94 dB are unaffected. See
+[Calibrating Your Rig § Where `ReferenceLevel` enters](Calibrating-Your-Rig#where-referencelevel-enters--and-where-it-must-not).
+
 ## StimPlayer
 
 **Run doesn't drive my hardware**
@@ -76,6 +84,43 @@ errors point at a frequency list too sparse for the response's structure. Detail
 Yes, via the programmatic workflow with `WindowsSoundCardAdapter` — the GUI menu path
 currently requires a host protocol. See
 [Calibrating Your Rig § Programmatic workflow](Calibrating-Your-Rig#programmatic-workflow-scripting--sound-card).
+
+**A red log line says tone lookups are being served by the swept sine calibration**
+`ToneLutSource` is `"swept_sine"`, so every tone — and every filter-type stimulus anchored
+to the tone table — is scaled by the swept sine voltages rather than the direct tone LUT.
+That is a legitimate setting (both tables are on the same SPL/voltage scale), but the
+substitution is invisible in the stimulus and in the recording, so the log is the only place
+it can announce itself. It says so once, and again after any change of source. Set
+`ToneLutSource = "tone"` if it was not intended.
+
+## SpotCheck
+
+**`stimgen:SpotCheck:sampleRateMismatch`**
+The stimulus and the hardware disagree about `Fs`. `run` will not change the stimulus to
+fix it — altering `Fs` regenerates the waveform, and quietly editing an object you are
+about to run in an experiment is not its decision. Press **Match Rate**
+(`match_hardware_rate`), or set the rate yourself.
+
+**Run is disabled**
+No adapter. Offline, a stimulus can still be loaded and inspected; only the acquisition
+needs hardware — the same rule the StimPlayer and Calibration GUI follow.
+
+**The reported level error is large and the delay warning is set**
+`delay_at_bound` means the alignment search hit **Post Delay**, so the response was
+probably cut in the wrong place and every number after it is suspect. Raise Post Delay past
+the rig's round-trip latency and run again.
+
+**The measured level is right but the waveform plot looks phase-shifted**
+Expected for a periodic stimulus: the correlation peak is ambiguous to within one period,
+which `align_quality` reports (near 2 for a sustained tone, by nature). Levels and spectra
+are computed over the whole span, so they are unaffected. See
+[Spot-Checking a Stimulus](Spot-Checking-a-Stimulus#why-alignment-uses-the-correlation-peak).
+
+**SNR looks worse than it should**
+`Repeats > 1` averages the response but not the noise floor it is compared against, so the
+SNR is pessimistic by up to `10*log10(Repeats)` dB. The warnings list says when this
+applies.
+
 
 ## Patch Editor
 

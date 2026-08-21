@@ -34,6 +34,7 @@ complete walkthrough from an empty MATLAB session to a saved, playable stimulus 
 | [Working with Variants](Working-with-Variants) | Turning one stimulus into a frequency × level grid |
 | [The StimPlayer GUI](The-StimPlayer-GUI) | The stimulus-bank editor and player |
 | [The Stimulus Inspector](The-Stimulus-Inspector) | Waveform, spectrum, spectrogram, and distortion analysis |
+| [Spot-Checking a Stimulus](Spot-Checking-a-Stimulus) | Play one stimulus through the rig, record it, and compare what came back with what was asked for |
 | [The Patch Editor](The-Patch-Editor) 🚧 | Drag-and-drop editor for composable stimuli (pre-release branch) |
 | [Working with Sound Files](Working-with-Sound-Files) | Playing vocalizations, phonemes, and other recordings |
 | [Calibrating Your Rig](Calibrating-Your-Rig) | Step-by-step speaker/microphone calibration: reference, background, tones, clicks, swept sine, equalizer, and the tests that verify them |
@@ -72,6 +73,7 @@ t.update_signal;
 t.plot                          % a gated 4 kHz tone appears
 
 stimgen.StimPlayer              % bank editor/player (offline = speaker preview)
+stimgen.SpotCheck               % load/inspect a stimulus; Run needs an adapter
 ```
 
 ## Links

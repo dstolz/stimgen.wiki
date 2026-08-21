@@ -35,6 +35,15 @@ excluded from `UserProperties`); `SoundFile.Duration` is written from inside
 `update_signal` behind a guard flag that suppresses its `SetObservable` listener for that
 one write.
 
+Two properties are deliberately **left out** of `UserProperties` and therefore do not
+survive a round-trip. `CapturedSignal.Waveform` is the sharpest case: `get_variant_source_values_`
+scans `UserProperties` for variant axes and treats anything with `numel > 1` as a
+combination axis, so a record of a million samples would become a million combinations.
+Overriding `is_non_vectorizable_property_` instead does **not** work — that path *errors*
+on a non-scalar value rather than passing it through. `CapturedSignal` accepts the cost and
+is documented as a **session object, not a persistence format**; use
+[`SpotCheck.save_results`](Spot-Checking-a-Stimulus#results) to keep a capture.
+
 ## Errors
 
 **Identifiers follow `stimgen:Class:Reason`** (e.g. `stimgen:Noise:InvalidBand`,

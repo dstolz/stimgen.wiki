@@ -63,3 +63,28 @@ M = stimgen.StimInspector.signal_metrics(y, fs);   % struct of all measurements
 - The parameter table shows raw property values; vectorized properties are listed in full
   and tagged `(variant)`, with the active combination reported separately.
 - It stays enabled during playback and closes with the player.
+
+## Inspecting a recording
+
+The inspector characterizes a **`StimType`**, so a bare vector cannot be handed to it.
+`stimgen.CapturedSignal` is the wrapper that fixes that: a recorded waveform wearing the
+`StimType` interface, which is how
+[SpotCheck](Spot-Checking-a-Stimulus) gets a microphone record into this window and reads
+every number above off it.
+
+```matlab
+rec = stimgen.CapturedSignal(capture.response, capture.fs);
+stimgen.StimInspector(rec, "recording");
+```
+
+**Nothing is done to the samples.** `update_signal` copies `Waveform` into `Signal` and
+stops — no normalization, no gate, no calibration voltage — because a recording is evidence
+and the measured amplitude in volts *is* the evidence. `ApplyCalibration` and `ApplyWindow`
+default to `false` to match, and neither appears in the generated panel; `Duration` is
+derived from the record.
+
+Two consequences worth knowing: it lives in a class folder so `StimType.list()` never
+offers it as a stimulus, and `Waveform` is deliberately outside `UserProperties`, so a
+capture does **not** survive `toStruct`/`fromStruct` or a `.spl` bank. Use
+`SpotCheck.save_results` to keep one. See
+[Spot-Checking a Stimulus](Spot-Checking-a-Stimulus#stimgencapturedsignal).
