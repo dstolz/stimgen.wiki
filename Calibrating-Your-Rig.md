@@ -6,13 +6,19 @@ is no reliable way to know what level a stimulus will be in dB SPL. The result o
 calibration session is an **`.esgc` file**; once attached to your stimuli, requested
 levels are delivered accurately.
 
-![CalibrationGui in offline mode](images/CalibrationGui.png)
+![CalibrationGui after a full calibration: the Microphone, Calibration, Verification & Equalization, Display and Notes sections down the left column; Response and Spectrum panels at the top right showing a recorded 4 kHz tone burst and its spectrum; and the Tones tab below holding a lookup table that runs from 80 to 93 dB SPL across 100 Hz to 24 kHz, with per-frequency SNR, THD and harmonic levels on the panel underneath](images/CalibrationGui.png)
 
-*The window before any hardware is attached: the Microphone, Calibration, Verification &
-Equalization, Display, and Notes sections on the left with every measurement button
-disabled, the always-visible Response/Spectrum plots on the right over the six
-measurement tabs (Tones, Clicks, Swept Sine, Filter Test, Background Noise, Conduction
-Delay), and the status line reading "No adapter attached."*
+*The window after a complete session. The controls column carries the whole workflow top
+to bottom; the Response and Spectrum panels always show the record being acquired right
+now; and the six tabs under them — Tones, Clicks, Swept Sine, Filter Test, Background
+Noise, Conduction Delay — each keep one measurement and never overwrite each other.*
+
+> [!NOTE]
+> **Every calibration screenshot on this page comes from a simulated rig**, not a real
+> one: a synthetic closed-field speaker with a 3.2 kHz resonance and a 9 kHz notch, a
+> 50 mV/Pa microphone, and a booth with a 30 dB SPL noise floor and a 0.99 m speaker-to-mic
+> path. Each curve is genuine output of the same measurement code your rig runs — only the
+> loudspeaker is imaginary. Expect the same shapes and different numbers.
 
 Every method below shares the same chain: an excitation is played at **Excitation
 Voltage**, the microphone record is acquired, a level in volts is measured from it, and
@@ -109,6 +115,11 @@ stimgen.calibration.CalibrationGui
 All calibration buttons are disabled until hardware is connected — the status bar tells
 you the next step.
 
+![The same window before any hardware is attached: every measurement button greyed out, Mic Sensitivity still at its default 1.00000 V/Pa, all plot panels empty and captioned "no data" or "not measured", and a red status line reading "No adapter attached. Initialize Runtime From Protocol, then Attach Adapter"](images/CalibrationGui_offline.png)
+
+*Offline. Speaker preview still works, and a saved `.esgc` can be loaded and read here,
+but nothing can be measured until an adapter is attached.*
+
 ### 2. Connect hardware
 
 **File ▸ Initialize Runtime From Protocol…** and select your `.eprot` file. The GUI
@@ -130,6 +141,8 @@ is remembered per rig except where noted.
 **Options ▸ Hardware and Analysis Settings…** shows what the adapter reports and how the
 acquired signal is treated:
 
+![The Hardware and Analysis Settings window: a read-only Sample Rate readout showing 48000 Hz, a Max Output Voltage field at 10.0, an AC Couple Acquired Signal checkbox left unticked, a "Hardware Gain (recorded, not applied)" section with ADC Gain and DAC Attenuation both at 0.0 dB, and a Spectral Analysis section with Analysis Window set to "Auto (per measurement)" and FFT Length to "Auto (next power of 2)"](images/CalibrationGui_hardware_settings.png)
+
 | Field | Meaning |
 | --- | --- |
 | Sample Rate | Reported by the adapter (read-only); sets what frequencies and click durations are resolvable |
@@ -147,10 +160,14 @@ acquired signal is treated:
 amplitude every sweep is played at, 1 V by default) and **Tone Rise/Fall Time (ms)** (the
 cos² ramp on each edge of a calibration tone burst, 5 ms by default).
 
+![The Excitation Settings window: just two fields, Excitation Voltage (V) at 1.000 and Tone Rise/Fall Time (ms) at 5.00, above a Close button](images/CalibrationGui_excitation_settings.png)
+
 **Options ▸ Conduction Delay Settings…** configures the click probe: **Largest Delay to
 Search (ms)** (50 by default), **Clicks in Probe Train**, and **Ambient Temperature
 (°F)** — the temperature only converts a measured time of flight into an equivalent air
 path for the readout; it never touches a level.
+
+![The Conduction Delay Settings window: Largest Delay to Search (ms) at 50.0, Clicks in Probe Train at 1, and Ambient Temperature at 68.0 degrees F, with a paragraph underneath explaining that a brief click is played and the delay of its response measured, and reminding the operator to leave the speaker and microphone in their experimental positions and take the acoustic calibrator off the microphone](images/CalibrationGui_delay_settings.png)
 
 ### 4. Set parameters
 
@@ -198,6 +215,13 @@ calibration and comparable across days. Results appear on the **Background Noise
 overall level in dB SPL and dBA, third-octave bands, prominent tonal components with
 mains detection, and whether the room held steady across records.
 
+![The Background Noise tab: 1/12- and 1/3-octave band curves and an A-weighted curve from 40 Hz to 20 kHz, a dotted broadband line at 30 dB SPL, and a red marker labelled 59 Hz on a low-frequency peak. The caption reads 30.2 dB SPL, 21.2 dB(A), 1 s x 3, loudest band 19953 Hz at 16.6 dB SPL, 60 Hz mains x1 at 11.5 dB SPL, 50 dB below the 80 dB SPL normative level](images/CalibrationGui_background.png)
+
+*A floor with two distinct causes visible at once: low-frequency rumble with a mains line
+picked out of it at 59 Hz, and converter hiss rising toward 20 kHz. The dotted line is the
+broadband total; the caption states the headroom to the normative level, which is the
+number that says whether the floor matters.*
+
 > [!TIP]
 > Run the reference first — without it, the levels are volts dressed as pascals.
 
@@ -223,6 +247,11 @@ A single narrow correlation spike is a delay worth trusting; a broad hump, or a 
 comparable peak, means a room, a resonance or an aliased click train, and the reading
 should be repeated before it is used.
 
+![The Conduction Delay tab: a normalized click correlation against delay after click onset, flat near zero until a single narrow spike just before 3 ms, with a vertical orange line labelled 2.896 ms through it, a red dotted detection floor at 0.57 and the probe response in volts drawn faintly on the right-hand axis. The caption reads Conduction delay 2.896 ms, ~0.99 m of air at 343.2 m/s (68.0 degrees F), peak 41.84 mV over 43.5 microvolt noise, searched 0-50.0 ms](images/CalibrationGui_delay.png)
+
+*What a trustworthy probe looks like: one narrow spike, the measured delay sitting on its
+leading edge rather than its peak, and everything else well under the detection floor.*
+
 ### 7. Calibrate tones
 
 Click **Calibrate Tones**. The dialog asks for a frequency vector (e.g.
@@ -242,6 +271,12 @@ wide.
 
 Alongside the level, each point records SNR, noise floor, THD with second and third
 harmonics, across-repeat repeatability, and clipping headroom.
+
+The finished table is the **Tones tab** in the screenshot at the top of this page: the
+lookup table on the upper panel with the drive voltage each point needs on the right-hand
+axis and a dashed line where the output ceiling makes a level unreachable, and the
+per-point SNR, THD and harmonic levels on the panel underneath — the diagnostics that say
+whether a point is worth trusting, not just what it measured.
 
 **Iterative Level Refinement** (the checkbox on the Calibrate Tones row) closes the loop
 after a sweep: the finished table is *tested at its own points* — each played at the
@@ -288,6 +323,13 @@ so there is no burst schedule and no conduction delay to resolve.
 drive voltages come from the LUT, default durations are the geometric midpoints between LUT
 durations, and several levels are tested. The result is stored as `clickTest`.
 
+![The Clicks tab: a click lookup table plotted against click duration on a log axis from 0.02 to 5 ms, rising from 85 dB SPL at the shortest duration and flattening near 90 dB SPL beyond about 0.1 ms, with a dashed output ceiling just above it; underneath, click distortion and SNR against the same duration axis. The caption reads 9 durations, 0.02-5.12 ms, 85.3-90.1 dB SPL, median SNR 22 dB](images/CalibrationGui_clicks.png)
+
+*The click table's x-axis is duration, not frequency — that is the whole reason clicks get
+a table of their own. Level climbs with duration and then saturates once the click is long
+enough to fill the speaker's passband, and the shortest clicks are the ones whose SNR
+gives out first.*
+
 ### 10. Calibrate swept sine
 
 **Calibrate Swept Sine** measures the whole transfer function in one shot with a log-sine
@@ -310,6 +352,12 @@ a tone lookup; nothing is deleted, and unchecking it restores the direct tone ta
 instantly. After switching, re-run **Test Tones** — the table serving tone lookups has
 changed, and it is the one that now has to be right.
 
+![The Swept Sine tab: the swept sine lookup table from 100 Hz to 20 kHz, 80 to 93 dB SPL, tracing the same speaker response as the tone table; underneath and to the left, response flatness and group delay on twin axes showing 14.6 dB ripple and 4.04 ms of delay variation; and to the right, the deconvolved impulse response over 30 ms with dashed markers for the arrival and the first reflection, captioned RT60 53 ms, C50 68.7 dB, DRR 20.0 dB](images/CalibrationGui_swept.png)
+
+*One chirp, three panels: the same level-versus-frequency table the tone sweep builds, plus
+two things a stepped sweep cannot produce at all — the phase/group-delay structure, and the
+impulse response the reflection arrivals and reverberation time are read off.*
+
 ### 11. Design and test the equalizer
 
 **Design Filter** fits an arbitrary-magnitude FIR equalizer to a frequency table — the tone
@@ -328,6 +376,13 @@ first curve is the speaker and the second is the filter+speaker chain. A working
 collapses the ripple of that second curve toward the design residual instead of tracking
 the speaker's raw response. The verdict is peak-to-peak ripple against a 6 dB tolerance,
 stored as `filterTest`; both curves are drawn on the **Filter Test tab**.
+
+![The Filter Test tab, titled "Filter test (passed)": an upper panel with two curves in dB SPL from 100 Hz to 22 kHz — a dashed "speaker alone" curve swinging between 80 and 93 dB, and a solid "through filter" curve holding flat near 81 dB across the whole band; a lower panel showing each curve's deviation from its own band mean against a shaded 6 dB tolerance, where the filtered curve stays inside a narrow band around zero. The caption reads ripple 12.5 to 3.1 dB (tolerance 6.0 dB), 100-22800 Hz](images/CalibrationGui_filtertest.png)
+
+*The verdict is the comparison, which is why this measurement gets a panel of its own. The
+offset between the two curves is the renormalization the filtered chirp goes through before
+it is played — the same one `apply_calibration` does — and not a gain error; what is being
+judged is the collapse of the ripple, 12.5 dB down to 3.1 dB here.*
 
 Two aids for running the filter *in hardware* (an RPvds FIR component, for instance):
 

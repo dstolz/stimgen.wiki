@@ -5,6 +5,13 @@ signal plot answers "roughly what does this look like"; the inspector answers th
 questions: *is the gate ramp the shape I asked for, is the noise band where I set it, how
 much harmonic distortion does this click train have, is the level clipping?*
 
+![The Stimulus Inspector on 500 ms of 20 Hz amplitude-modulated noise: a Signal Metrics table and a Parameters table down the left column; the Waveform tab on the right showing ten symmetric bursts with the analytic envelope drawn over them and dotted plus/minus RMS lines, and underneath the same envelope in dB re peak, where each modulation trough falls past -60 dB. The header reads "AM noise, 20 Hz, 2-16 kHz [AMnoise] | combo 1/1 | 48000 Hz | 24000 samples (500.00 ms)"](images/StimInspector.png)
+
+*The Waveform tab. The dB envelope underneath is the panel that earns its place: on the
+linear plot the modulation troughs all look like zero, and only in dB is it visible how
+deep each one actually goes. The status bar carries the tonality warning — this signal is
+broadband, so the distortion figures above are only indicative.*
+
 ## Opening it
 
 From the [StimPlayer](The-StimPlayer-GUI): **Inspect Stimulus** toolbar button or
@@ -29,6 +36,27 @@ stimgen.StimInspector(t, "my tone");
 
 Only the visible tab is redrawn on refresh, which keeps live editing responsive. Time axes
 are in milliseconds, like the rest of the package.
+
+![The Spectrum tab on the same AM noise, log frequency axis and Mark harmonics both ticked: magnitude in dB re full scale, near -90 dB below 1 kHz, climbing into a dense band between about 2 and 16 kHz around -30 dB, and falling off a cliff past 16 kHz](images/StimInspector_spectrum.png)
+
+*The Spectrum tab is where a band-limited stimulus is checked against the corners that were
+asked for. Here the 2 kHz high-pass and 16 kHz low-pass are both visible, and so is the
+asymmetry between them: the low-pass edge is nearly vertical while the high-pass skirt takes
+most of a decade to arrive.*
+
+![The Spectrogram tab on the same AM noise, 512-point FFT with a Hann window: a 2 to 16 kHz band of energy interrupted by ten evenly spaced dark vertical stripes across the 500 ms record, one per modulation cycle, with the FFT length, window and log-frequency controls in a row above the plot](images/StimInspector_spectrogram.png)
+
+*The Spectrogram tab, showing what the waveform cannot: the modulation acts on every
+frequency in the band at once, and the troughs are simultaneous across the whole passband
+rather than sweeping through it.*
+
+![The Distortion tab on a recording of a 4 kHz tone: a bar chart of harmonic levels in dB re fundamental, with H1 at 0 dB, H3 dominant near -54 dB, H5 near -76 dB and the even harmonics far lower, over a table listing each harmonic's frequency, level in dB re F0 and amplitude in percent. Title reads Harmonic Levels (THD 0.2012% / -53.9 dB over 5 harmonics)](images/StimInspector_distortion.png)
+
+*The Distortion tab, shown on a **recording** rather than a synthesized tone — a
+synthesized tone has no distortion by construction, so its THD reads about −277 dB and
+there is nothing to look at. This is a 4 kHz tone played through a speaker and recorded:
+0.2% THD, dominated by the third harmonic, which is the odd-order signature of a symmetric
+nonlinearity. See [Inspecting a recording](#inspecting-a-recording) below.*
 
 ## Measurements table
 

@@ -114,6 +114,23 @@ exist** and must both learn any new widget type:
 Both wire `ValueChangedFcn` across the widgets they build (buttons are excluded — a
 `uibutton` has no such callback), apply tooltips, and register widgets with the stimulus.
 
+![A generated parameter panel titled "Tone": a two-column label-and-widget grid with text fields reading "[1000 2000 4000 8000 16000]" for Frequency and "[50 60 70]" for Sound Level, a numeric field for Onset Phase, checkboxes for Apply Calibration, Apply Window and Reselect Variant Each Update, numeric fields labelled Duration (ms) and Window Duration (ms), and dropdowns for Window Method, Variant Selection and Variant Combination](images/StimType_parameter_panel.png)
+
+*Nothing here was laid out by hand. Every row comes from one `propMeta` entry, and four
+things are visible in it at once: the widget type inferred from each property's class; the
+`(ms)` suffixes that come from `'scale', 1000`; the base class's variant-policy rows
+appended after the subclass's own; and the **expression text fields** that `Frequency` and
+`Sound Level` render as because they have been given vectors — which is what makes them
+[variant axes](The-Variant-System).*
+
+```matlab
+t = stimgen.Tone;
+t.Frequency  = [1000 2000 4000 8000 16000];
+t.SoundLevel = [50 60 70];
+f = uifigure;  p = uipanel(uigridlayout(f, [1 1]), 'Title', 'Tone');
+t.create_gui(p);
+```
+
 ### GUI change hooks
 
 A widget already on screen was built from *previous* metadata. The protected hook

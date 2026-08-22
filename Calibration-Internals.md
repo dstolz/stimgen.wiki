@@ -342,6 +342,23 @@ Full-Resolution Waveforms item turns it off. Public draw entry points a host can
 `show_calibration`, `show_background`, `show_latency`, `show_filter_test`,
 `show_engine_state`.
 
+Given no axes at all, the monitor builds its own window — which is what a scripted
+calibration with no GUI gets:
+
+![The standalone LiveMonitor window during a tone sweep: Response at the top left showing eight recorded tone bursts over their grey excitation envelope, Spectrum below it in dB SPL with the previous measurement drawn as a grey ghost, and a full-height Tone sweep panel on the right captioned "44/44, complete in 0:06, 79.2-92.4 dB SPL (13.1 dB span)" carrying the measured level curve, the required drive voltage on a second axis, an orange circle marking an unreachable point, and an A-weighting curve anchored at 1 kHz](images/LiveMonitor.png)
+
+```matlab
+eng = stimgen.calibration.Engine(adapter);
+eng.set_configuration(ShowLivePlots=true);
+mon = stimgen.calibration.LiveMonitor(eng);   % no Axes= : it makes its own figure
+mon.Weightings = "A";
+eng.calibrate_tones();                        % panels fill in as measurements land
+```
+
+The three panels above are the shared triplet, drawn from the same `LiveUpdate` stream and
+by the same `render_*` methods that fill CalibrationGui's tabs — the window is a different
+set of axes, not a second renderer.
+
 ## Calibration coupling
 
 A stimulus class's `CalibrationType` constant selects which LUT
