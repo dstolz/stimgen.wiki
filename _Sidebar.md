@@ -29,3 +29,20 @@
 - [Calibration Internals](Calibration-Internals)
 - [Hardware Integration](Hardware-Integration)
 - [Serialization & Conventions](Serialization-and-Conventions)
+
+---
+
+**📘 Class Reference**
+
+- [All Classes](Class-Reference)
+- [StimType](stimgen.StimType-Class-Reference)
+- [StimPlay](stimgen.StimPlay-Class-Reference)
+- [StimPlayer](stimgen.StimPlayer-Class-Reference)
+- [StimInspector](stimgen.StimInspector-Class-Reference)
+- [SpotCheck](stimgen.SpotCheck-Class-Reference)
+- [StimCalibration](stimgen.StimCalibration-Class-Reference)
+- [calibration.Engine](stimgen.calibration.Engine-Class-Reference)
+- [calibration.CalibrationGui](stimgen.calibration.CalibrationGui-Class-Reference)
+- [HardwareHost](stimgen.HardwareHost-Class-Reference)
+- [calibration.HwAdapter](stimgen.calibration.HwAdapter-Class-Reference)
+- [LogSink](stimgen.LogSink-Class-Reference)

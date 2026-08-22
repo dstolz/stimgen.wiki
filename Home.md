@@ -59,6 +59,10 @@ abstract seams that keep the package standalone.
 | [Calibration Internals](Calibration-Internals) | `Engine`, `StimCalibration`, the measurement chain behind every method, and the LUT schema |
 | [Hardware Integration](Hardware-Integration) | `HardwareHost`, `HwAdapter`, and the RPvds circuit contract |
 | [Serialization and Conventions](Serialization-and-Conventions) | Persistence, error identifiers, logging, and pitfalls |
+| [Class Reference](Class-Reference) | Every class in the toolbox, each with its own page: diagram, members, contract, defaults |
+
+Looking for one specific class rather than a subsystem? Go straight to
+**[Class Reference](Class-Reference)** — it lists all of them, grouped and linked.
 
 ---
 
